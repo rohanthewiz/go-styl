@@ -64,8 +64,10 @@ Under active development -- consider this Alpha. The compiler currently supports
 - **`@import`** and **`@require`** (import once), with glob paths
   (`@require 'partials/*'`): `.styl` files are inlined (sharing
   variables/mixins); `.css` and `url(...)` imports pass through verbatim
-- **At-rules**: `@media` / `@supports` (with selector bubbling and variables in
-  queries), `@keyframes`, `@font-face`, and verbatim passthrough for leaf at-rules
+- **At-rules**: `@media` / `@supports` with selector bubbling, expressions in
+  queries (`(min-width: bp + 1)`), whole queries in variables
+  (`mq = "screen and (color)"`, `@media mq`), and nested `@media` rules joined
+  with `and`; `@keyframes`, `@font-face`, and verbatim passthrough for leaf at-rules
   (`@charset`, …)
 - Literal **`url()`** and **`calc()`** (operators/paths preserved; `{interp}` still
   resolves; `url(base + "x.png")` evaluates variables as in Stylus),
@@ -879,8 +881,7 @@ Things to be aware of:
   Stylus) — use interpolation: `calc(100% - {gutter})`, or `s()`/`%`.
   `url(...)` evaluates its contents when they reference a variable
   (`url(base + "x.png")` → `url("/img/x.png")`) and otherwise passes through
-  verbatim. (`@media` query values *are* evaluated: `@media (min-width: bp)`.)
-- Arithmetic in a `@media` query needs interpolation: `@media (min-width: {bp * 2})`.
+  verbatim. (`@media` query values *are* evaluated: `@media (min-width: bp * 2)`.)
 - In brace syntax, a stand-alone `{expr}` in value position is not supported —
   use the bare variable (`width x`, not `width {x}`).
 - The `MergeDuplicates` pass is a non-standard extra-compression option (off by
@@ -966,6 +967,13 @@ CSS, go-styl chooses differently on purpose:
 - **A `;` inside parentheses is kept** in both syntaxes
   (`url(data:image/png;base64,…)`); Stylus fails to parse an unquoted data
   URI.
+- **A nested `@media` is never lost.** Stylus joins it with the outer one and
+  drops the pairs its rules call impossible, which includes some that can match:
+  `screen` inside `all`, or `(color)` inside `not print`. go-styl joins those
+  correctly, or leaves the rule nested (valid CSS) when no single query says the
+  same. An `@supports` between the two is kept too. A variable holding a query
+  also works in a list and in front of `and` (`@media mq, print`), where Stylus
+  prints its name.
 - **`@extend` can come before its target.** It extends the rules above it, as
   in Stylus. When there is none above but one below, go-styl extends that one;
   Stylus reports an error.

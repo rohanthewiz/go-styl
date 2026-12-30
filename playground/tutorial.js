@@ -660,14 +660,9 @@ n = 4
 .col
   width (100% / n)        // 25%
 
-@media (min-width: {320px * 2})   // arithmetic in a query
-  .col
-    width 50%`),
-`<p>Where interpolation is <em>required</em> (these come from real-world stumbles, straight from the go-styl README):</p>
-<ul>
-<li>Inside <code>calc()</code> and <code>url()</code> bare variables are left alone — write <code>calc(100% - {gutter})</code>.</li>
-<li>Arithmetic in a media query needs it: <code>@media (min-width: {bp * 2})</code>. (A plain variable is fine: <code>@media (min-width: bp)</code>.)</li>
-</ul>`,
+.icon-{side}              // selector
+  width 50%`),
+`<p>Interpolation is <em>required</em> inside <code>calc()</code>, where bare variables are left alone: write <code>calc(100% - {gutter})</code>. A media query doesn't need it for values: <code>@media (min-width: bp * 2)</code> works as it is.</p>`,
     code(`gutter = 24px
 .main
   width calc(100% - {gutter})`),
@@ -682,7 +677,7 @@ gutter = 24px
 .main
   width calc(100% - {gutter})
 
-@media (min-width: {320px * 2})
+@media (min-width: 320px * 2)
   .main
     max-width 60ch
 `,
@@ -697,7 +692,7 @@ gutter = 24px
 .main
   width calc(100% - {gutter})
 
-@media (min-width: {320px * 2})
+@media (min-width: 320px * 2)
   .main
     max-width 60ch
 
@@ -851,7 +846,7 @@ gutter = 24px
 @media (max-width: 768px) {
   .sidebar { display: none; }
 }`, 'css'),
-`<p>Variables work directly in query values (<code>max-width: bp</code>); arithmetic needs interpolation (<code>{bp * 2}</code> — lesson 12). <code>@supports</code> behaves the same way, and leaf at-rules (<code>@charset</code>, <code>@namespace</code>, …) pass through verbatim.</p>`,
+`<p>Variables work directly in query values (<code>max-width: bp</code>), and so does arithmetic (<code>min-width: bp * 2</code>). A variable can also hold a whole query: <code>mq = "screen and (min-width: 1px)"</code>, then <code>@media mq</code>. An <code>@media</code> inside another one prints with both conditions joined by <code>and</code>. <code>@supports</code> behaves the same way, and leaf at-rules (<code>@charset</code>, <code>@namespace</code>, …) pass through verbatim.</p>`,
     code(`@supports (display: grid)
   .layout
     display grid`),
@@ -869,7 +864,7 @@ gutter = 24px
     display grid
     grid-template-columns 240px 1fr
 `,
-  task: 'Add a .content rule with a nested @media (min-width: {bp * 2}) block setting max-width 60ch.',
+  task: 'Add a .content rule with a nested @media (min-width: bp * 2) block setting max-width 60ch.',
   check: (css, flat) => /@media \(min-width: 1536px\)/.test(flat) && /max-width: 60ch/.test(flat),
   solution: `bp = 768px
 
@@ -884,7 +879,7 @@ gutter = 24px
     grid-template-columns 240px 1fr
 
 .content
-  @media (min-width: {bp * 2})
+  @media (min-width: bp * 2)
     max-width 60ch
 `,
 },

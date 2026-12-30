@@ -120,6 +120,8 @@ type execCtx struct {
 	// media is the innermost enclosing @media header ("" outside any), for
 	// current-media().
 	media string
+	// at says where an @media in this block prints (see media.go).
+	at mediaPlace
 	// prefix is the class prefix set by +prefix-classes(p): a '.' starting a
 	// class name in this block's selectors gains it.
 	prefix string
@@ -416,9 +418,12 @@ func (ev *evaluator) evalRuleSet(rs *ast.RuleSet, ctx *execCtx) error {
 
 	child := &execCtx{scope: ctx.scope.Child(), rule: rule, parents: combined, sink: ctx.sink, dir: ctx.dir, file: ctx.file, mixin: ctx.mixin,
 		stack: append(ctx.stack[:len(ctx.stack):len(ctx.stack)], selfs), media: ctx.media, prefix: ctx.prefix, block: ctx.block}
+	var tail []css.Node
+	child.at = mediaPlace{query: ctx.at.query, out: ctx.at.out, tail: &tail}
 	if err := ev.execBlock(rs.Body, child); err != nil {
 		return err
 	}
+	*ctx.sink = append(*ctx.sink, tail...)
 	// Propagate a return that fired inside the ruleset body (e.g. within a function).
 	if child.returned {
 		ctx.ret = child.ret
@@ -584,6 +589,7 @@ func (ev *evaluator) invoke(cl *Closure, args callArgs, emit *execCtx, blk *pass
 		fctx.rule = emit.rule
 		fctx.parents = emit.parents
 		fctx.sink = emit.sink
+		fctx.at = emit.at
 		fctx.dir = emit.dir
 	} else {
 		// Pure function call: rulesets are unexpected, but route any to a scratch
@@ -830,6 +836,15 @@ func refsVariable(e ast.Expr, scope *Scope) bool {
 		}
 	case *ast.Index:
 		return refsVariable(x.X, scope) || refsVariable(x.Index, scope)
+	case *ast.Member:
+		// `theme.bg` only refers to theme when that is an object. In
+		// url(logo.png) the name is a file, whatever `logo` is.
+		if id, ok := x.X.(*ast.Ident); ok {
+			v, _ := scope.Get(id.Name)
+			_, isObj := value.Deref(v).(*value.Hash)
+			return isObj
+		}
+		return refsVariable(x.X, scope)
 	}
 	return false
 }

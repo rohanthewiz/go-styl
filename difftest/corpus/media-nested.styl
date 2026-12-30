@@ -1,0 +1,31 @@
+// Variables in queries, and nested @media rules.
+small = "screen and (max-width: bp)"
+bp = 600px
+sizes = {wide: 900px}
+
+@media small
+  .a
+    width 1px
+
+@media (min-width: bp + 1) and (max-width: sizes.wide)
+  .b
+    width 1px
+
+@media screen
+  .c
+    top 0
+  @media (min-width: bp), (orientation: landscape)
+    .d
+      top 1px
+      .deep
+        left 0
+  .e
+    top 2px
+
+.box
+  @media screen
+    color red
+    @media (min-width: bp)
+      color blue
+  .inner
+    left 0

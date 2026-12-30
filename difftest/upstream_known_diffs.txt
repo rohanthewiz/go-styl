@@ -147,7 +147,6 @@ difftest/upstream/cases/properties.styl go-error 22:3: expected a property decla
 difftest/upstream/cases/property-access.bubble.styl go-error 4:3: unexpected character "@"
 difftest/upstream/cases/property-access.siblings.styl go-error 3:3: unexpected character "@"
 difftest/upstream/cases/property-access.styl go-error 7:3: unexpected character "@"
-difftest/upstream/cases/queries.styl diff
 difftest/upstream/cases/regression.1182.styl go-error 1:1: unexpected character "$"
 difftest/upstream/cases/regression.1205.styl go-error 1:1: unexpected character "$"
 difftest/upstream/cases/regression.1206.styl go-error 2:3: invalid hex color "#000FFFA"
@@ -158,8 +157,6 @@ difftest/upstream/cases/regression.142.styl go-error 11:3: expected a property d
 difftest/upstream/cases/regression.156.styl go-error 2:3: undefined mixin "mixin" (did you mean "min"?)
 difftest/upstream/cases/regression.1572.styl go-error 2:3: unexpected character "?"
 difftest/upstream/cases/regression.1623.styl go-error 15:1: unexpected character "?"
-difftest/upstream/cases/regression.1727.styl diff
-difftest/upstream/cases/regression.1882.styl diff
 difftest/upstream/cases/regression.212.styl go-error 8:3: unexpected ":" in expression
 difftest/upstream/cases/regression.220.styl go-error 3:3: cannot apply "+" to ident and string
 difftest/upstream/cases/regression.248.compressed.styl diff

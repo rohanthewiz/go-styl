@@ -445,7 +445,7 @@ func flatDecls(t *testing.T, src string) []string {
 				if kf || strings.HasPrefix(k.header, "@font-face") || strings.HasPrefix(k.header, "@page") {
 					ks = nil
 				}
-				walk(k, ks, strings.TrimSpace(at+" "+k.header), kf)
+				walk(k, ks, joinAt(at, k.header), kf)
 			case inKeyframes || len(sels) == 0:
 				walk(k, splitSelectors(k.header), at, false)
 			default:
@@ -466,6 +466,25 @@ func flatDecls(t *testing.T, src string) []string {
 	walk(&cssBlock{kids: kids}, nil, "", false)
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// joinAt adds a nested at-rule's header to the ones around it. Compile prints
+// an @media inside another as one rule with both conditions, so the nesting
+// Migrate keeps is joined the same way here: each outer query with each inner
+// one.
+func joinAt(at, header string) string {
+	outer, ok1 := strings.CutPrefix(at, "@media ")
+	inner, ok2 := strings.CutPrefix(header, "@media ")
+	if !ok1 || !ok2 || strings.Contains(outer, "@") {
+		return strings.TrimSpace(at + " " + header)
+	}
+	var both []string
+	for _, o := range splitSelectors(outer) {
+		for _, i := range splitSelectors(inner) {
+			both = append(both, o+" and "+i)
+		}
+	}
+	return "@media " + strings.Join(both, ", ")
 }
 
 // splitSelectors splits a selector list at top-level commas.

@@ -38,12 +38,6 @@ Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
 
-- **N-056** · raised `2026-1230-0223-go-styl-word-operators` · value medium
-  `@media` composition. Silent: a variable holding a whole query
-  (`mq = "screen and (min-width: 1px)"`, `@media mq`) prints `@media mq`.
-  Nested queries print nested instead of joined with `and`
-  (`@media screen and (min-width: 5px)`), including the comma-list product.
-
 - **N-057** · raised `2026-1230-0223-go-styl-word-operators` · value medium
   `$name` variables. The lexer rejects `$` in expressions, so `$c = red` is an
   error. The most common gap in the suite (28 failing files use it).
@@ -147,6 +141,22 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-056** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1443-go-styl-n055-n056-n057-extend-media-dollar-vars`
+  `internal/eval/media.go`. A variable can hold a whole query (`@media mq`,
+  `obj.small`, also in a list or in front of `and`), and a feature's value or a
+  range's bound is an expression (`(min-width: bp * 2)`), so arithmetic no
+  longer needs `{…}`. A feature's name is no longer replaced by a variable of
+  the same name.
+  - A nested `@media` prints after the outer one with both conditions joined,
+    lists multiplied out, at the end of the enclosing rule, as in Stylus. A
+    pair no medium matches is dropped.
+  - Deliberate difference (README): Stylus also drops pairs that can match
+    (`screen` in `all`, `(color)` in `not print`) and loses an `@supports` in
+    between. go-styl joins those correctly or leaves them nested.
+  - Migrate keeps `@media` nested; the round-trip test joins it to compare.
+  - `media_test.go`, `difftest/corpus/media-nested.styl`. Upstream suite
+    153 → 156.
 
 - **N-055** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1443-go-styl-n055-n056-n057-extend-media-dollar-vars`
   `@extend` resolves on the tree of rules as nested in the source

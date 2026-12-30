@@ -423,7 +423,7 @@ func (ev *evaluator) blockSlotCtx(ctx *execCtx) (*execCtx, []ast.Stmt, error) {
 		return ctx, nil, nil
 	}
 	child := &execCtx{scope: blk.scope.Child(), file: blk.file, dir: blk.dir, mixin: blk.mixin, block: blk.outer,
-		rule: ctx.rule, parents: ctx.parents, sink: ctx.sink, stack: ctx.stack, media: ctx.media,
+		rule: ctx.rule, parents: ctx.parents, sink: ctx.sink, stack: ctx.stack, media: ctx.media, at: ctx.at,
 		prefix: ctx.prefix, propRule: ctx.propRule}
 	return child, blk.body, nil
 }

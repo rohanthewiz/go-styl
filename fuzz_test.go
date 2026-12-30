@@ -34,6 +34,7 @@ func FuzzCompile(f *testing.F) {
 		"x = {y}\n",
 		"a\n  width calc(100% - {g})\n",
 		"@media (min-width: bp)\n  a\n    b c\n",
+		"m = 'screen and (a: b)'\n@media m, not print\n  .a\n    @media (1px < width <= 2 * 3) or (c d)\n      e f\n      @media only m and (g)\n        h i\n",
 		"if x\n  y z\nelse\n  p q\n",
 		"for i in 1 2 3\n  w i\n",
 		"f(a, b = 1, rest...)\n  return a + b\n",

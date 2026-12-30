@@ -5,7 +5,6 @@ import (
 
 	"github.com/rohanthewiz/go-styl/internal/ast"
 	"github.com/rohanthewiz/go-styl/internal/css"
-	"github.com/rohanthewiz/go-styl/internal/value"
 )
 
 // evalAtRule dispatches an at-rule by kind:
@@ -37,56 +36,12 @@ func (ev *evaluator) evalAtRule(s *ast.AtRule, ctx *execCtx) error {
 	case "keyframes":
 		return ev.evalKeyframes(header, s.Body, ctx, pos)
 	default:
-		// Evaluate bare variables inside the query (e.g. min-width: bp).
-		params = ev.evalAtVars(params, ctx.scope)
-		header = "@" + s.Name
-		if params != "" {
-			header += " " + params
+		params, err := ev.atParams(s.Name, params, ctx.scope)
+		if err != nil {
+			return err
 		}
-		return ev.evalAtNested(header, s.Body, ctx, pos)
+		return ev.evalAtNested(s.Name, params, s.Body, ctx, pos)
 	}
-}
-
-// evalAtVars substitutes identifiers that resolve to defined variables with their
-// value inside the parenthesised parts of an at-rule query, so a media feature
-// value can reference a Stylus variable directly (`@media (min-width: bp)`).
-// Identifiers outside parentheses (media types/operators like screen, and) are
-// left untouched.
-func (ev *evaluator) evalAtVars(params string, scope *Scope) string {
-	runes := []rune(params)
-	var b strings.Builder
-	depth := 0
-	for i := 0; i < len(runes); i++ {
-		c := runes[i]
-		switch c {
-		case '(':
-			depth++
-			b.WriteRune(c)
-		case ')':
-			if depth > 0 {
-				depth--
-			}
-			b.WriteRune(c)
-		default:
-			if depth > 0 && isIdentLead(c) {
-				j := i
-				for j < len(runes) && isIdentRune(runes[j]) {
-					j++
-				}
-				word := string(runes[i:j])
-				if v, ok := scope.Get(word); ok {
-					// var() is invalid in media queries: use the concrete value.
-					b.WriteString(value.Deref(v).CSS(ev.opts.Pretty))
-				} else {
-					b.WriteString(word)
-				}
-				i = j - 1
-			} else {
-				b.WriteRune(c)
-			}
-		}
-	}
-	return b.String()
 }
 
 func isIdentLead(c rune) bool {
@@ -120,15 +75,31 @@ func (ev *evaluator) evalKeyframes(header string, body []ast.Stmt, ctx *execCtx,
 
 // evalAtNested renders @media/@supports-style blocks. When nested inside a
 // selector, the enclosing selectors bubble inward so bare declarations attach to
-// them (Stylus media bubbling).
-func (ev *evaluator) evalAtNested(header string, body []ast.Stmt, ctx *execCtx, pos css.Pos) error {
-	atr := &css.AtRule{Header: ev.compactAtHeader(header), Pos: pos}
-	*ctx.sink = append(*ctx.sink, atr)
-
+// them (Stylus media bubbling). An @media nested in another one joins it (see
+// media.go).
+func (ev *evaluator) evalAtNested(name, params string, body []ast.Stmt, ctx *execCtx, pos css.Pos) error {
+	header := func(params string) string {
+		if params == "" {
+			return "@" + name
+		}
+		return "@" + name + " " + params
+	}
+	atr := &css.AtRule{Pos: pos}
 	child := &execCtx{scope: ctx.scope.Child(), parents: ctx.parents, sink: &atr.Nodes, dir: ctx.dir,
 		file: ctx.file, mixin: ctx.mixin, stack: ctx.stack, media: ctx.media, prefix: ctx.prefix, block: ctx.block}
-	if strings.HasPrefix(header, "@media") {
-		child.media = header
+	if name == "media" {
+		query, out, never := ctx.at.placeMedia(params, ctx.sink)
+		if !never {
+			atr.Header = ev.compactAtHeader(header(query))
+			*out = append(*out, atr)
+		}
+		// A body that no medium matches still runs, for the variables and
+		// placeholders it may define; it just isn't printed.
+		child.at = ctx.at.inside(query, ctx.sink, out != ctx.sink)
+		child.media = header(params)
+	} else {
+		atr.Header = ev.compactAtHeader(header(params))
+		*ctx.sink = append(*ctx.sink, atr)
 	}
 	if len(ctx.parents) > 0 {
 		rule := &css.Rule{Selector: joinSelectors(ctx.parents, ev.opts.Pretty), Selectors: ctx.parents, Pos: pos}

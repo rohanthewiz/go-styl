@@ -520,7 +520,7 @@ detected and reported.
 ```stylus
 @charset "utf-8"                 // leaf at-rules pass through verbatim
 
-@media (min-width: bp)           // bare variables in the query ARE evaluated
+@media (min-width: bp * 2)       // values in the query are evaluated
   .container
     width 720px
 
@@ -542,9 +542,11 @@ detected and reported.
 
 - `@media` / `@supports` wrap nested rules and **bubble** the enclosing selector
   when nested inside a rule.
-- Bare variables inside the parenthesised query are evaluated
-  (`@media (min-width: bp)`). **Arithmetic** in a query still needs interpolation:
-  `@media (min-width: {bp * 2})`.
+- Expressions inside the parenthesised query are evaluated
+  (`@media (min-width: bp * 2)`, `(lo <= width < hi)`), and a variable can hold a
+  whole query (`mq = "screen and (min-width: 1px)"`, `@media mq`).
+- An `@media` nested in another prints after it with both conditions joined
+  (`@media screen and (color)`), or not at all when no medium matches both.
 - `@keyframes` (and vendor-prefixed `@-webkit-keyframes`) emit frames literally.
 - `@font-face` / `@page` are declaration blocks.
 
@@ -569,8 +571,7 @@ Inside `url(...)` and `calc(...)` bare variables are **not** evaluated — use
 
 - Source maps map at selector / declaration / at-rule granularity (not yet inside
   individual values).
-- Variables inside `url()`/`calc()` need `{interpolation}`; arithmetic in `@media`
-  queries needs `{ }`.
+- Variables inside `calc()` need `{interpolation}`.
 - Brace syntax: a stand-alone `{expr}` value isn't supported — use the bare
   variable.
 - `MergeDuplicates` is non-standard extra compression (off by default).

@@ -1275,7 +1275,10 @@ func (m *migrator) atRule(s *ast.AtRule, mc *mctx) error {
 	default:
 		// var() is invalid in media queries, so variables resolve to their
 		// migrate-time values here, as in the evaluator.
-		node.head = head(m.ev.evalAtVars(params, ec.scope))
+		if params, err = m.ev.atParams(s.Name, params, ec.scope); err != nil {
+			return err
+		}
+		node.head = head(params)
 		mc.node.kids = append(mc.node.kids, node)
 		child := &execCtx{scope: ec.scope.Child(), parents: ec.parents, sink: ec.sink, dir: ec.dir,
 			file: ec.file, mixin: ec.mixin, stack: ec.stack, media: ec.media, prefix: ec.prefix, block: ec.block}

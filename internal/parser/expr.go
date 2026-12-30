@@ -43,6 +43,16 @@ func ParseExpr(src string, line int) (ast.Expr, error) {
 	return parseExpr(toks, line)
 }
 
+// ParsePropExpr is ParseExpr for text in a property value's position, where an
+// unparenthesized `/` is not division (see parsePropExpr).
+func ParsePropExpr(src string, line int) (ast.Expr, error) {
+	toks, err := lexer.Lex(src, line)
+	if err != nil {
+		return nil, err
+	}
+	return parsePropExpr(toks, line)
+}
+
 // parseExpr parses a value expression from toks (which must end with EOF).
 func parseExpr(toks []token.Token, line int) (ast.Expr, error) {
 	return parseExprMode(toks, line, false)
