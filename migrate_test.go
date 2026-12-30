@@ -396,6 +396,9 @@ func parseCSS(t *testing.T, src string) *cssBlock {
 		case strings.HasPrefix(line, "@"):
 			cur.raws = append(cur.raws, line)
 		default:
+			if i := strings.Index(line, "; /*"); i >= 0 {
+				line = line[:i] // a comment kept at the end of its line
+			}
 			prop, val, ok := strings.Cut(strings.TrimSuffix(line, ";"), ":")
 			if !ok {
 				t.Fatalf("unparsed line %q", line)

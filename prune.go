@@ -75,7 +75,7 @@ func Prune(src string, used Used, opts Options) (string, error) {
 	if err != nil {
 		return "", compileErr(err, opts.Filename)
 	}
-	sheet, err := parser.Parse(src)
+	sheet, err := parser.ParseForOutput(src, opts.Pretty)
 	if err != nil {
 		return "", compileErr(err, opts.Filename)
 	}

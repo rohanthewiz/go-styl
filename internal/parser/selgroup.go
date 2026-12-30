@@ -41,14 +41,14 @@ func groupSelectorLines(lines []*line) []*line {
 
 	for i := 0; i < len(lines); i++ {
 		ln := lines[i]
-		if len(ln.children) > 0 || !looksLikeSelectorLine(ln.text) {
+		if len(ln.children) > 0 || ln.emptyBody || !looksLikeSelectorLine(ln.text) {
 			out = append(out, ln)
 			continue
 		}
 
 		// Scan forward over selector-shaped leaves to the run's end.
 		j := i + 1
-		for j < len(lines) && len(lines[j].children) == 0 && looksLikeSelectorLine(lines[j].text) {
+		for j < len(lines) && len(lines[j].children) == 0 && !lines[j].emptyBody && looksLikeSelectorLine(lines[j].text) {
 			j++
 		}
 		if j >= len(lines) || !isRuleSetHeader(lines[j]) {
@@ -181,6 +181,12 @@ func looksLikeSelectorLine(text string) bool {
 		return pseudoSelectors[text[i+1:j]]
 	}
 	return false
+}
+
+// isSigilSelector reports whether a line can only be a selector, going by its
+// first character. A bare word could be a mixin call.
+func isSigilSelector(text string) bool {
+	return text != "" && strings.IndexByte(".#&>~[:/^", text[0]) >= 0 && looksLikeSelectorLine(text)
 }
 
 // pseudoSelectors is Stylus 0.64's list of pseudo-classes and pseudo-elements

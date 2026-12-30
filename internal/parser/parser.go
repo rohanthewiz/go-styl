@@ -35,6 +35,11 @@ type line struct {
 	// function's implicit return value.
 	inFunc bool
 
+	// emptyBody marks a selector whose body is nothing but comments, so it is
+	// an empty rule. Without this it would be read as the first line of a
+	// selector group and join the next rule.
+	emptyBody bool
+
 	// Comments attached to the line (ParseWithComments only): lead ones
 	// become statements before the line's own statement, trail ones after
 	// it. Comments never enter the tree as lines of their own, so they
@@ -69,6 +74,18 @@ func Parse(src string) (*ast.Stylesheet, error) {
 // evaluator treats a Comment as a no-op.
 func ParseWithComments(src string) (*ast.Stylesheet, error) {
 	return parse(src, true)
+}
+
+// ParseForOutput is Parse, or ParseWithComments when the source has a comment
+// that belongs in the CSS: any `/* … */` in expanded output, only `/*! … */`
+// (a license header) in compressed. Keeping comments costs a second scan, so a
+// sheet without such a comment doesn't pay for it.
+func ParseForOutput(src string, pretty bool) (*ast.Stylesheet, error) {
+	mark := "/*!"
+	if pretty {
+		mark = "/*"
+	}
+	return parse(src, strings.Contains(src, mark))
 }
 
 func parse(src string, withComments bool) (*ast.Stylesheet, error) {
@@ -148,10 +165,25 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 	var cont *line
 	var last *line // the line most recently added or continued
 
+	var srcLines []string // src's lines and which start inside a comment, on demand
+	var inComment []bool
+
 	for i, raw := range strings.Split(cleaned, "\n") {
 		indent, content := splitIndent(raw)
 		if content == "" {
-			continue // blank or comment-only line
+			// Blank or comment-only. Comments don't count as structure, except
+			// that one indented below a lone selector shows it has a body.
+			if last != nil && !last.emptyBody && len(last.children) == 0 && isSigilSelector(last.text) {
+				if srcLines == nil {
+					srcLines = strings.Split(src, "\n")
+					inComment = blockCommentStarts(src, len(srcLines))
+				}
+				if i < len(srcLines) && !inComment[i] {
+					at, text := splitIndent(srcLines[i])
+					last.emptyBody = text != "" && at > last.indent
+				}
+			}
+			continue
 		}
 
 		if cont == nil && last != nil && startsContinued(content) {
@@ -359,6 +391,10 @@ func parseLine(ln *line) (ast.Stmt, error) {
 	}
 
 	// --- Leaf lines ---
+
+	if ln.emptyBody {
+		return &ast.RuleSet{Selectors: splitSelectors(text), Line: ln.srcLine, Col: ln.srcCol}, nil
+	}
 
 	// A trailing `if`, `unless` or `for` applies to the whole statement, so it
 	// comes off before the statement is classified.

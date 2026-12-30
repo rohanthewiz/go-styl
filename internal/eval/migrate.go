@@ -1291,6 +1291,9 @@ func (m *migrator) atRule(s *ast.AtRule, mc *mctx) error {
 		return "@" + s.Name + " " + p
 	}
 	if s.Body == nil {
+		if needsBody(s.Name) {
+			return nil
+		}
 		mc.node.kids = append(mc.node.kids, &mnode{kind: mRaw, head: head(params) + ";"})
 		return nil
 	}

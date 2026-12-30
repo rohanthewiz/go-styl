@@ -226,7 +226,7 @@ func (ev *evaluator) importFile(imp, abs string, ctx *execCtx) error {
 		return err
 	}
 	ev.noteSource(abs, data)
-	sheet, err := parser.Parse(string(data))
+	sheet, err := parser.ParseForOutput(string(data), ev.opts.Pretty)
 	if err != nil {
 		return diag.SetFile(err, abs)
 	}

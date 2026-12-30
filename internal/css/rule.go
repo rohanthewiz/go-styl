@@ -19,7 +19,11 @@ type Node interface {
 // each, so a tool asking about a position inside the rendered value lands on the
 // value expression (`base * 2`), not on the property name. ValuePos is zero for
 // statements with no source expression (add-property(), custom properties).
+//
+// A comment inside a rule is a Statement with only Comment set, so it keeps its
+// place among the declarations.
 type Statement struct {
+	Comment   *Comment
 	Property  string
 	Value     string
 	Important bool
@@ -43,6 +47,28 @@ type Rule struct {
 	Placeholder bool
 	Extenders   []string
 	Pos         Pos
+}
+
+// Comment is a comment kept from the source, between rules or in one.
+type Comment struct {
+	Text string // delimiters included
+	// Gap means a blank line set it apart from the rule that follows;
+	// otherwise it is printed right above that rule.
+	Gap bool
+	// Trailing means it stood on the line of the next declaration, and is
+	// printed at the end of that line.
+	Trailing bool
+	// License marks a `/*! … */`, which every kind of output keeps.
+	License bool
+}
+
+func (c *Comment) hasOutput() bool { return true }
+
+// Render writes the comment on its own line.
+func (c *Comment) Render(p *Printer) {
+	p.tabs(p.depth)
+	p.comment(c.Text, p.depth)
+	p.write("\n") // in compressed output too, as in Stylus
 }
 
 // RawNode is a verbatim line emitted as-is, used for passthrough at-rules such as
@@ -104,7 +130,20 @@ func (s *Stylesheet) Render(pretty bool) string {
 // hasOutput reports whether the rule emits anything (it is skipped when it has no
 // declarations or is an unextended placeholder).
 func (rule *Rule) hasOutput() bool {
-	return len(rule.Statements) > 0 && rule.renderSelectors(false) != ""
+	return rule.hasDeclarations() && rule.renderSelectors(false) != ""
+}
+
+func (rule *Rule) hasDeclarations() bool { return declares(rule.Statements) }
+
+// declares reports whether any of the statements is a declaration rather than a
+// comment.
+func declares(stmts []*Statement) bool {
+	for _, st := range stmts {
+		if st.Comment == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // Render renders a single CSS rule at the printer's current depth.
@@ -124,7 +163,28 @@ func (rule *Rule) Render(p *Printer) {
 		p.write("\n")
 	}
 
+	open := false         // compressed: a declaration still needs its semicolon
+	var trailing []string // pretty: comments for the end of the next line
 	for i, st := range rule.Statements {
+		if c := st.Comment; c != nil {
+			if p.pretty && c.Trailing {
+				trailing = append(trailing, c.Text)
+				continue
+			}
+			if open && declares(rule.Statements[i:]) {
+				p.write(";") // ends the declaration above, not the comment
+				open = false
+			}
+			p.tabs(p.depth + 1)
+			p.comment(c.Text, p.depth+1)
+			if p.pretty {
+				p.write("\n")
+			}
+			continue
+		}
+		if open {
+			p.write(";")
+		}
 		p.tabs(p.depth + 1)
 		p.mark(st.Pos)
 		p.write(st.Property)
@@ -143,13 +203,22 @@ func (rule *Rule) Render(p *Printer) {
 				p.write("!important")
 			}
 		}
-		// Compressed output omits the final semicolon.
-		if p.pretty || i != len(rule.Statements)-1 {
-			p.write(";")
-		}
 		if p.pretty {
+			p.write(";")
+			for _, c := range trailing {
+				p.write(" " + c)
+			}
+			trailing = trailing[:0]
 			p.write("\n")
+		} else {
+			// Written before the next declaration, so the last one has none.
+			open = true
 		}
+	}
+
+	for _, c := range trailing { // the line it was on printed nothing
+		p.tabs(p.depth + 1)
+		p.write(c + "\n")
 	}
 
 	p.tabs(p.depth)
@@ -159,10 +228,11 @@ func (rule *Rule) Render(p *Printer) {
 	}
 }
 
-// hasOutput reports whether any nested node would render output.
+// hasOutput reports whether any nested node would render output. Comments alone
+// don't make an at-rule worth printing.
 func (a *AtRule) hasOutput() bool {
 	for _, n := range a.Nodes {
-		if n.hasOutput() {
+		if _, isComment := n.(*Comment); !isComment && n.hasOutput() {
 			return true
 		}
 	}

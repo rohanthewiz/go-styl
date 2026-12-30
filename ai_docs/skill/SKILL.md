@@ -639,6 +639,8 @@ Inside `url(...)` and `calc(...)` bare variables are **not** evaluated — use
   variable.
 - `MergeDuplicates` is non-standard extra compression (off by default).
 - One syntax per file — don't mix indentation and braces in the same source.
+- `/* … */` comments are kept in pretty output, `/*! … */` in compressed output
+  too; `//` comments are never written.
 - Compressed output strips the final `;`, leading zeros (`0.5 → .5`), and uses
   `#rgb` shorthand where possible.
 

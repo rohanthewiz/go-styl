@@ -70,7 +70,7 @@ func Component(src string, opts Options) (*Scoped, error) {
 	if err != nil {
 		return nil, compileErr(err, opts.Filename)
 	}
-	sheet, err := parser.Parse(src)
+	sheet, err := parser.ParseForOutput(src, opts.Pretty)
 	if err != nil {
 		return nil, compileErr(err, opts.Filename)
 	}

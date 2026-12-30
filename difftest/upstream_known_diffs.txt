@@ -50,9 +50,7 @@ difftest/upstream/cases/casting.styl go-error 6:3: unexpected end of expression
 difftest/upstream/cases/coercion.styl deliberate: joining a word and a number (bar + 10px) is an error in go-styl, since the word is most likely a misspelled variable
 difftest/upstream/cases/colors.styl diff
 difftest/upstream/cases/comments.styl diff
-difftest/upstream/cases/compress.comments.styl diff
 difftest/upstream/cases/control.blueprint.screen.styl diff
-difftest/upstream/cases/control.boilerplate.styl diff
 difftest/upstream/cases/css.functions.single-line.styl go-error 2:1: property "large" must appear inside a selector
 difftest/upstream/cases/css.keyframes.styl diff
 difftest/upstream/cases/css.selector.interpolation.styl go-error 33:2: undefined mixin "foo"
@@ -68,7 +66,6 @@ difftest/upstream/cases/functions.url.styl diff
 difftest/upstream/cases/if.postfix.styl diff
 difftest/upstream/cases/import.basic.styl diff
 difftest/upstream/cases/import.clone.styl go-error 2:3: @import "name": file not found
-difftest/upstream/cases/import.comments.styl diff
 difftest/upstream/cases/import.glob.styl diff
 difftest/upstream/cases/import.literal.styl diff
 difftest/upstream/cases/import.lookup.styl go-error difftest/upstream/cases/import.lookup/index.styl:1:1: @import "lookup-a": file not found

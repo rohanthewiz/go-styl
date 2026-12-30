@@ -1,6 +1,9 @@
 package css
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // UsedNames is the set of names known to be present in a document, used by
 // Prune to decide which selectors can still match. A nil map means "unknown"
@@ -24,7 +27,8 @@ type UsedNames struct {
 // dropped, and @keyframes blocks are dropped unless a surviving declaration
 // references their name from an animation or animation-name property
 // (vendor-prefixed forms included). Non-rule nodes (@import, @charset lines)
-// pass through. The input nodes are not modified.
+// pass through. Comments go, except license headers: the rules they are about
+// may be gone, and the result is meant to be small. The input nodes are not modified.
 func Prune(nodes []Node, used UsedNames, pretty bool) []Node {
 	kept := pruneNodes(nodes, used, pretty)
 	return pruneKeyframes(kept, animationRefs(kept))
@@ -49,6 +53,10 @@ func pruneNodes(nodes []Node, used UsedNames, pretty bool) []Node {
 			if len(inner) > 0 {
 				out = append(out, &AtRule{Header: node.Header, Nodes: inner, Pos: node.Pos})
 			}
+		case *Comment:
+			if node.License {
+				out = append(out, node)
+			}
 		default:
 			out = append(out, n)
 		}
@@ -64,6 +72,9 @@ func pruneRule(rule *Rule, used UsedNames, pretty bool) *Rule {
 		return nil
 	}
 	out := *rule
+	out.Statements = slices.DeleteFunc(slices.Clone(rule.Statements), func(st *Statement) bool {
+		return st.Comment != nil && !st.Comment.License
+	})
 	if !rule.Placeholder {
 		out.Selectors = keepSelectors(rule.Selectors, used)
 		out.Selector = joinGroup(rule.Selector, rule.Selectors, out.Selectors, pretty)

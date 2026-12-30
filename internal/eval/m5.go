@@ -26,6 +26,9 @@ func (ev *evaluator) evalAtRule(s *ast.AtRule, ctx *execCtx) error {
 	pos := css.Pos{Line: s.Line, Col: s.Col, File: ctx.file}
 
 	if s.Body == nil {
+		if needsBody(s.Name) {
+			return nil // its body is empty or all comments
+		}
 		*ctx.sink = append(*ctx.sink, &css.RawNode{Text: header + ";"})
 		return nil
 	}
@@ -112,6 +115,17 @@ func (ev *evaluator) evalAtNested(name, params string, body []ast.Stmt, ctx *exe
 		child.rule = rule
 	}
 	return ev.execBlock(body, child)
+}
+
+// needsBody reports whether an at-rule only means something with a block.
+// Without one it would print as `@media screen;`, which is invalid. (@layer and
+// unknown at-rules can stand alone.)
+func needsBody(name string) bool {
+	switch atKind(name) {
+	case "media", "supports", "keyframes", "font-face", "page", "container", "document":
+		return true
+	}
+	return false
 }
 
 // atKind strips a vendor prefix (e.g. -webkit-keyframes -> keyframes) so at-rules

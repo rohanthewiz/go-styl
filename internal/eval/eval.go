@@ -408,8 +408,7 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 		}
 		return ev.execBlock(body, child)
 	case *ast.Comment:
-		// Only ParseWithComments (the migration's parse) produces these;
-		// the evaluator reaches them in function bodies and ignores them.
+		ev.evalComment(s, ctx)
 		return nil
 	default:
 		return fmt.Errorf("unsupported statement %T", stmt)

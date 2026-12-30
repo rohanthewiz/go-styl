@@ -38,10 +38,6 @@ Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
 
-- **N-064** · raised `2026-1230-0223-go-styl-word-operators` · value low
-  Comments are never written to the CSS. Stylus keeps `/* … */` in expanded
-  output and `/*! … */` (license headers) even compressed. Silent.
-
 - **N-065** · raised `2026-1230-0223-go-styl-word-operators` · value low
   Built-ins. Missing and passed through as text: `slice`, `image-size`,
   `embedurl`; missing: `remove`. Missing arguments: the setter form
@@ -115,6 +111,19 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-064** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1513-go-styl-n064-n065-comments-builtins`
+  Comments reach the CSS (`internal/eval/comment.go`, `css.Comment`):
+  `/* … */` in expanded output, `/*! … */` in compressed too, `//` never. One on
+  a declaration's line is printed at the end of that line. One on the line of a
+  variable, definition or selector is dropped, since that code isn't in the
+  output. Comments are only parsed when the source has one that counts
+  (`parser.ParseForOutput`). Prune drops all but license headers.
+  - Found on the way: a selector with nothing but comments under it joined
+    the next rule (`.d` over a commented-out body, then `.e`, gave `.d, .e`);
+    it is an empty rule now. `@media x` with no body printed `@media x;`.
+  - `comments_test.go`, `difftest/corpus/comments.styl`. Upstream suite
+    209 → 212.
 
 - **N-063** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax`
   All of the listed gaps, checked against the reference:

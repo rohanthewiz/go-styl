@@ -89,6 +89,8 @@ Under active development -- consider this Alpha. The compiler currently supports
   resolves; `url(base + "x.png")` evaluates variables as in Stylus),
   **`!important`**, and whitespace-sensitive unary `-`/`+`
   (`margin 10px -5px` is a list; `10px - 5px` subtracts)
+- **Comments**: `/* … */` is kept in expanded output, `/*! … */` (a license
+  header) in compressed output too; `//` comments are never written
 - Pretty and **compressed** output, plus an optional duplicate-rule **merge** pass
 - **Source maps** (Source Map v3) mapping selectors, declarations and each
   declaration's value back to the `.styl` source (the value to the expression

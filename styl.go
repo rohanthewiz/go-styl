@@ -23,6 +23,8 @@ import (
 // Options configures compilation.
 type Options struct {
 	// Pretty renders expanded, human-readable CSS. When false, output is compressed.
+	// Pretty output keeps the source's `/* … */` comments; compressed output only
+	// those marked `/*! … */`.
 	Pretty bool
 	// MergeDuplicates folds rules with identical declaration bodies into a single
 	// comma-separated selector group (scarlet's extra-compression pass). Off by
@@ -115,7 +117,7 @@ func Compile(src string, opts Options) (string, error) {
 	if err != nil {
 		return "", compileErr(err, opts.Filename)
 	}
-	sheet, err := parser.Parse(src)
+	sheet, err := parser.ParseForOutput(src, opts.Pretty)
 	if err != nil {
 		return "", compileErr(err, opts.Filename)
 	}
@@ -144,7 +146,7 @@ func Build(src string, opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, compileErr(err, opts.Filename)
 	}
-	sheet, err := parser.Parse(src)
+	sheet, err := parser.ParseForOutput(src, opts.Pretty)
 	if err != nil {
 		return Result{}, compileErr(err, opts.Filename)
 	}
@@ -231,7 +233,7 @@ func CompileMap(src string, opts Options) (cssOut, mapJSON string, err error) {
 	if err != nil {
 		return "", "", compileErr(err, opts.Filename)
 	}
-	sheet, err := parser.Parse(src)
+	sheet, err := parser.ParseForOutput(src, opts.Pretty)
 	if err != nil {
 		return "", "", compileErr(err, opts.Filename)
 	}

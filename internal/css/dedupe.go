@@ -9,12 +9,16 @@ import (
 // used to detect rules with identical declarations. Statements are sorted by
 // property first so that declaration order does not affect the hash.
 func statementsHash(rule *Rule) uint64 {
-	sort.Slice(rule.Statements, func(i, j int) bool {
+	// A comment (which has no property) sorts to the front and doesn't count.
+	sort.SliceStable(rule.Statements, func(i, j int) bool {
 		return rule.Statements[i].Property < rule.Statements[j].Property
 	})
 
 	h := fnv.New64a()
 	for _, st := range rule.Statements {
+		if st.Comment != nil {
+			continue
+		}
 		_, _ = h.Write([]byte(st.Property))
 		_, _ = h.Write([]byte(st.Value))
 	}

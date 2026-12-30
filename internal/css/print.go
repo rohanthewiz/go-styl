@@ -47,6 +47,20 @@ func (p *Printer) tabs(depth int) {
 	}
 }
 
+// comment writes a comment. Its later lines, which have lost the indentation of
+// the source, get the one of depth.
+func (p *Printer) comment(text string, depth int) {
+	for i, line := range strings.Split(text, "\n") {
+		if i > 0 {
+			p.write("\n")
+			if strings.TrimSpace(line) != "" {
+				p.tabs(depth)
+			}
+		}
+		p.write(line)
+	}
+}
+
 // mark records a source-map segment from the current output position back to the
 // given source position (if mapping is enabled and the position is known).
 func (p *Printer) mark(pos Pos) {
@@ -56,7 +70,8 @@ func (p *Printer) mark(pos Pos) {
 }
 
 // renderNodes renders a list of block nodes, inserting a blank line between
-// consecutive non-empty blocks in pretty mode.
+// consecutive non-empty blocks in pretty mode. A comment stays with the block
+// below it.
 func renderNodes(p *Printer, nodes []Node) {
 	first := true
 	for _, n := range nodes {
@@ -67,7 +82,8 @@ func renderNodes(p *Printer, nodes []Node) {
 			p.write("\n")
 		}
 		n.Render(p)
-		first = false
+		c, isComment := n.(*Comment)
+		first = isComment && !c.Gap
 	}
 }
 
