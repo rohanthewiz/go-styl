@@ -41,6 +41,20 @@ func register(sig string, f Func) {
 	signatures[name] = sig
 }
 
+// SpreadsLists names the built-ins that take a list argument as that many
+// separate arguments, so a mixin can hand on what it was given:
+// `rgba(arguments)`, `rgba(channels, 0.5)`. Stylus does this for every function
+// it implements in JavaScript except the ones about lists. Only those whose
+// parameters are all single values are here; for the rest go-styl already gives
+// a list argument a meaning (typeof, unquote, replace, ...).
+var SpreadsLists = map[string]bool{
+	"rgb": true, "rgba": true, "hsl": true, "hsla": true,
+	"red": true, "green": true, "blue": true, "alpha": true,
+	"hue": true, "saturation": true, "lightness": true,
+	"adjust": true, "blend": true, "component": true, "contrast": true,
+	"luminosity": true, "transparentify": true,
+}
+
 // Signatures returns name's calling forms (usually one; rgba has two), or
 // nil if name isn't a registered built-in.
 func Signatures(name string) []string {

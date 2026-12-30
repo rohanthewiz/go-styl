@@ -26,7 +26,8 @@ Under active development -- consider this Alpha. The compiler currently supports
   as blocks or after a one-line statement (`color red if dark`,
   `return a unless b`, `m(i) for i in 1..3`)
 - User-defined **functions** (return values) and **mixins** (emit declarations/rules),
-  with default and rest (`args…`) parameters, in single-line and block forms.
+  with default and rest (`args...`) parameters and the implicit `arguments`, in
+  single-line and block forms.
   **Block mixins**: `+m(args)` followed by an indented body passes that body
   to `m`, which emits it wherever it writes `{block}` (e.g. a `mobile()`
   mixin wrapping `{block}` in an `@media`)
@@ -951,6 +952,12 @@ CSS, go-styl chooses differently on purpose:
 - **A postfix condition on a bare mixin name calls the mixin.** `clearfix if x`
   is `clearfix() if x`; Stylus prints nothing for it. `@extend .a if x` works
   too, and is a syntax error in Stylus.
+- **Several multi-part arguments keep their commas.** A rest parameter and
+  `arguments` print with spaces after `m(1px, 2px)`, as in Stylus. When every
+  argument has several parts, as in `shadow(0 1px red, 0 0 blue)`, go-styl
+  prints them with commas; Stylus prints `0 1px red 0 0 blue`, which no
+  property accepts. (Called as `shadow 0 1px red, 0 0 blue`, both print
+  commas.)
 - **Backslash-escaped quotes stay inside a string** (`'it\'s'`); Stylus
   fails to parse them.
 - **A `;` inside parentheses is kept** in both syntaxes

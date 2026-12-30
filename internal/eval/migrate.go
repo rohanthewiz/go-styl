@@ -692,8 +692,7 @@ func (m *migrator) decl(s *ast.Declaration, mc *mctx) error {
 	}
 	if s.Property != ec.mixin {
 		if _, ok := ec.scope.GetFunc(s.Property); ok {
-			call := &ast.MixinCall{Name: s.Property, Args: transparentArgs(s.Value), Line: s.Line, Col: s.Col}
-			return m.mixinCall(call, mc)
+			return m.mixinCall(transparentCall(s), mc)
 		}
 	}
 	prop, err := m.ev.interpolate(s.Property, ec.scope)
@@ -977,7 +976,7 @@ func (m *migrator) mixinCall(s *ast.MixinCall, mc *mctx) error {
 		m.drain(mc)
 		return nil
 	}
-	args, err := m.ev.evalArgs(s.Args, ec.scope)
+	args, err := m.ev.mixinArgs(s, ec.scope)
 	if err != nil {
 		return err
 	}
@@ -1001,7 +1000,7 @@ func (m *migrator) mixinCall(s *ast.MixinCall, mc *mctx) error {
 	if err := m.walk(cl.Def.Body, &mctx{ec: fctx, node: mc.node, chain: mc.chain, inRule: mc.inRule}); err != nil {
 		return err
 	}
-	m.annotate(ec, mc.node, mark, s.Line, s.Col, "mixin", "expanded "+callText(s.Name, args))
+	m.annotate(ec, mc.node, mark, s.Line, s.Col, "mixin", "expanded "+callText(s.Name, args.items))
 	return nil
 }
 

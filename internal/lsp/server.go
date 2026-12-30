@@ -455,7 +455,7 @@ func isBuiltin(name string) bool {
 // --- completion ---
 
 // keywords are Stylus's statement keywords, word operators and value literals.
-var keywords = []string{"if", "else", "unless", "for", "in", "return", "true", "false", "null", "!important",
+var keywords = []string{"if", "else", "unless", "for", "in", "return", "true", "false", "null", "arguments", "!important",
 	"is", "isnt", "is not", "is a", "is defined", "and", "or", "not"}
 
 // completion offers every name in reach: the document's and its imports'

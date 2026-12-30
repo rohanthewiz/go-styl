@@ -80,7 +80,12 @@ type MixinCall struct {
 	// Bare marks a lone name (`clearfix`), written with neither a '+' nor
 	// parentheses. In a function's body such a line may be its return value
 	// instead: a variable, or a plain word (`auto`).
-	Bare      bool
+	Bare bool
+	// CommaArgs marks a transparent call whose value was a comma list
+	// (`box-shadow 0 0 red, 0 0 blue`). Its `arguments` and rest parameter
+	// then print with commas; after `box-shadow(a, b)` they print with
+	// spaces, as in Stylus.
+	CommaArgs bool
 	Line, Col int // 1-based source position
 }
 

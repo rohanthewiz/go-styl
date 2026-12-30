@@ -348,8 +348,7 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 		// plain property.
 		if s.Property != ctx.mixin {
 			if _, ok := ctx.scope.GetFunc(s.Property); ok {
-				call := &ast.MixinCall{Name: s.Property, Args: transparentArgs(s.Value), Line: s.Line, Col: s.Col}
-				return ev.evalMixinCall(call, ctx)
+				return ev.evalMixinCall(transparentCall(s), ctx)
 			}
 		}
 		prop, err := ev.interpolate(s.Property, ctx.scope)
@@ -532,14 +531,16 @@ func (ev *evaluator) evalFor(s *ast.For, ctx *execCtx) error {
 	return nil
 }
 
-// transparentArgs converts a declaration value into mixin-call arguments:
-// list items (space- or comma-separated) become separate arguments, as in
-// reference Stylus (`m 1px 2px` and `m 1px, 2px` both call m(1px, 2px)).
-func transparentArgs(v ast.Expr) []ast.Expr {
-	if l, ok := v.(*ast.List); ok {
-		return l.Items
+// transparentCall converts a declaration whose property names a mixin into the
+// call it stands for. The items of a list value (space- or comma-separated)
+// become separate arguments, as in reference Stylus: `m 1px 2px` and
+// `m 1px, 2px` both call m(1px, 2px).
+func transparentCall(d *ast.Declaration) *ast.MixinCall {
+	call := &ast.MixinCall{Name: d.Property, Args: []ast.Expr{d.Value}, Line: d.Line, Col: d.Col}
+	if l, ok := d.Value.(*ast.List); ok {
+		call.Args, call.CommaArgs = l.Items, l.Comma
 	}
-	return []ast.Expr{v}
+	return call
 }
 
 // evalMixinCall invokes a function/mixin in statement position, emitting its body
@@ -589,7 +590,7 @@ func (ev *evaluator) evalMixinCall(s *ast.MixinCall, ctx *execCtx) error {
 		}
 		return fmt.Errorf("undefined mixin %q", s.Name)
 	}
-	args, err := ev.evalArgs(s.Args, ctx.scope)
+	args, err := ev.mixinArgs(s, ctx.scope)
 	if err != nil {
 		return err
 	}
@@ -597,12 +598,24 @@ func (ev *evaluator) evalMixinCall(s *ast.MixinCall, ctx *execCtx) error {
 	return err
 }
 
+// callArgs are the evaluated arguments of a call to a user function or mixin.
+type callArgs struct {
+	items []value.Value
+	comma bool // see ast.MixinCall.CommaArgs
+}
+
+// mixinArgs evaluates a mixin call's arguments.
+func (ev *evaluator) mixinArgs(s *ast.MixinCall, scope *Scope) (callArgs, error) {
+	items, err := ev.evalArgs(s.Args, scope)
+	return callArgs{items: items, comma: s.CommaArgs}, err
+}
+
 // invoke runs a closure's body. emit carries the caller's emission context (rule,
 // selectors, sink, dir) so a mixin's declarations and nested rulesets land in the
 // caller's output; pass nil for a pure function (expression) call. The return
 // value is the body's `return` value, or Null if none. blk is the block a
 // block mixin call passed (see passedBlock), or nil.
-func (ev *evaluator) invoke(cl *Closure, args []value.Value, emit *execCtx, blk *passedBlock) (value.Value, error) {
+func (ev *evaluator) invoke(cl *Closure, args callArgs, emit *execCtx, blk *passedBlock) (value.Value, error) {
 	if ev.depth >= maxCallDepth {
 		return nil, fmt.Errorf("call depth exceeds %d in %q — unbounded recursion?", maxCallDepth, cl.Def.Name)
 	}
@@ -649,21 +662,32 @@ func (ev *evaluator) invoke(cl *Closure, args []value.Value, emit *execCtx, blk 
 	return value.Null{}, nil
 }
 
-// bindParams binds call arguments to parameters, honoring defaults and a trailing
-// rest parameter.
-func (ev *evaluator) bindParams(scope *Scope, params []ast.Param, args []value.Value) error {
+// bindParams binds call arguments to parameters in the call's scope, honoring
+// defaults and a trailing rest parameter, and defines `arguments`: every
+// argument passed, whether or not a parameter names it, followed by the default
+// of each parameter that got none.
+//
+//	m(a, b = 2px)     m(1px)         arguments is 1px 2px
+//	m()               m(1px, 2px)    arguments is 1px 2px
+//
+// `arguments` is bound last, so a default can't refer to it, and it is an
+// ordinary variable: a body may push() to it or rebind it.
+func (ev *evaluator) bindParams(scope *Scope, params []ast.Param, args callArgs) error {
 	ai := 0
+	// Clipped, so that appending a default never writes into the caller's
+	// slice.
+	all := args.items[:len(args.items):len(args.items)]
 	for _, p := range params {
 		switch {
 		case p.Rest:
 			var rest []value.Value
-			if ai < len(args) {
-				rest = args[ai:]
+			if ai < len(args.items) {
+				rest = args.items[ai:]
 			}
-			scope.Set(p.Name, &value.List{Items: rest, Comma: true})
-			ai = len(args)
-		case ai < len(args):
-			scope.Set(p.Name, args[ai])
+			scope.Set(p.Name, argList(rest, args.comma))
+			ai = len(args.items)
+		case ai < len(args.items):
+			scope.Set(p.Name, args.items[ai])
 			ai++
 		case p.Default != nil:
 			dv, err := ev.evalExpr(p.Default, scope)
@@ -671,11 +695,40 @@ func (ev *evaluator) bindParams(scope *Scope, params []ast.Param, args []value.V
 				return err
 			}
 			scope.Set(p.Name, dv)
+			all = append(all, dv)
 		default:
 			scope.Set(p.Name, value.Null{})
 		}
 	}
+	scope.Set("arguments", argList(all, args.comma))
 	return nil
+}
+
+// argList makes the list a rest parameter or `arguments` holds. comma is
+// whether the call was `prop a, b` (ast.MixinCall.CommaArgs).
+//
+// The arguments of `m(1px, 2px)` print with spaces, as in Stylus, since the
+// commas belong to the call: `padding args` should be `1px 2px`. Stylus does
+// the same when each argument is a list of its own, which can only give broken
+// CSS for the properties written that way:
+//
+//	shadow(0 1px red, 0 0 blue)
+//	  Stylus   box-shadow: 0 1px red 0 0 blue
+//	  go-styl  box-shadow: 0 1px red, 0 0 blue
+//
+// So there the list keeps its commas. One argument that is a single value
+// (`padding(5px, 0 2px)`) is enough to rule that reading out.
+func argList(items []value.Value, comma bool) *value.List {
+	if !comma && len(items) > 1 {
+		comma = true
+		for _, it := range items {
+			if l, ok := value.Deref(it).(*value.List); !ok || len(l.Items) < 2 {
+				comma = false
+				break
+			}
+		}
+	}
+	return &value.List{Items: items, Comma: comma}
 }
 
 func (ev *evaluator) evalArgs(exprs []ast.Expr, scope *Scope) ([]value.Value, error) {
@@ -1087,7 +1140,7 @@ func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
 
 	// User-defined function takes precedence (it can shadow a built-in).
 	if cl, ok := scope.GetFunc(c.Name); ok {
-		return ev.invoke(cl, args, nil, nil)
+		return ev.invoke(cl, callArgs{items: args}, nil, nil)
 	}
 
 	// Built-ins that need the evaluator (the call site's selector, scope or
@@ -1106,6 +1159,9 @@ func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
 		// deref lazily, so emitted declarations keep var(--name).)
 		for i, a := range args {
 			args[i] = value.Deref(a)
+		}
+		if builtin.SpreadsLists[c.Name] {
+			args = spreadLists(args)
 		}
 		v, err := fn(args)
 		if err != nil {
@@ -1128,6 +1184,31 @@ func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
 		parts[i] = a.CSS(ev.opts.Pretty)
 	}
 	return &value.Ident{Name: c.Name + "(" + strings.Join(parts, sep) + ")"}, nil
+}
+
+// spreadLists replaces each list among args with its items, so that
+// `rgba(arguments)` and `rgba(rgb-list, 0.5)` pass the values one by one.
+func spreadLists(args []value.Value) []value.Value {
+	var out []value.Value
+	for i, a := range args {
+		l, ok := a.(*value.List)
+		if !ok {
+			if out != nil {
+				out = append(out, a)
+			}
+			continue
+		}
+		if out == nil {
+			out = append(out, args[:i]...)
+		}
+		for _, it := range l.Items {
+			out = append(out, value.Deref(it))
+		}
+	}
+	if out == nil {
+		return args
+	}
+	return out
 }
 
 // concatText is the text a value contributes to a string concatenation,

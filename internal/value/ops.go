@@ -154,7 +154,8 @@ func ColorArith(op string, c *Color, rhs Value) (Value, error) {
 }
 
 // Truthy reports a value's boolean interpretation, following Stylus semantics:
-// null, false, 0, and "" are falsy; everything else is truthy.
+// null, false, 0, "" and an empty list or object are falsy; everything else is
+// truthy.
 func Truthy(v Value) bool {
 	switch x := Deref(v).(type) {
 	case Null:
@@ -171,6 +172,10 @@ func Truthy(v Value) bool {
 		// An empty object is falsy, as in Stylus (Object#toBoolean is its
 		// length).
 		return x.Len() > 0
+	case *List:
+		// An empty list is falsy, which is how a mixin asks whether it got
+		// any rest arguments (`if rest`).
+		return len(x.Items) > 0
 	case nil:
 		return false
 	default:

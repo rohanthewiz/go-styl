@@ -29,7 +29,7 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-070
+**Next ID:** N-072
 
 ## Open
 
@@ -37,11 +37,6 @@ N-053 to N-065 come from running go-styl over the test suite that ships with
 Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
-
-- **N-054** · raised `2026-1230-0223-go-styl-word-operators` · value medium
-  `arguments` in a mixin or function. Silent: `box-shadow arguments` prints
-  the word. Also silent: a rest parameter prints with commas
-  (`margin args` after `m(1px, 2px)` is `1px,2px`; Stylus gives `1px 2px`).
 
 - **N-055** · raised `2026-1230-0223-go-styl-word-operators` · value medium
   `@extend` completeness, all silent. `applyExtends` (`internal/eval/eval.go`)
@@ -116,6 +111,19 @@ to different CSS. Every example below was checked against the reference.
   Release and CI. `v0.2.0` is about 60 commits behind `main`; tag a new version.
   CI runs neither `staticcheck` nor `go test -race`; both are clean today.
 
+- **N-070** · raised `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix` · value low
+  A missing required argument is silent: `m(a, b)` called as `m(1)` binds `b`
+  to null. Stylus stops with `argument "b" required for m(a, b)`. An error
+  could break sheets written for go-styl that rely on it.
+
+- **N-071** · raised `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix` · value low
+  The other variables Stylus defines in a mixin or function: `mixin` (the kind
+  of block it was called from, or false in an expression), `current-property`
+  and `called-from`. Silent: each prints as a word. Upstream cases:
+  `introspection`, `bifs.called-from`, `functions.property`. Also
+  `!important` as an argument (`push(arguments, !important)`) reads as
+  `not important`.
+
 ## Roadmap
 
 Wanted, but deferred on purpose.
@@ -147,6 +155,20 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-054** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix`
+  `arguments` is bound in every mixin and function (`bindParams`): the values
+  passed, then the default of each parameter that got none. It and a rest
+  parameter print with spaces after `m(a, b)` and with commas after the
+  transparent `m a, b`, as in Stylus (`MixinCall.CommaArgs`).
+  - `rgba(arguments)`: the color and channel built-ins take a list as that
+    many arguments (`builtin.SpreadsLists`).
+  - An empty list is false, so `if rest` works.
+  - Deliberate difference, in the README: when every argument has several
+    parts (`shadow(0 1px red, 0 0 blue)`) the commas stay. Stylus prints
+    broken CSS there, and the tutorial and `examples/03` use that form.
+  - `arguments_test.go`, `difftest/corpus/arguments.styl`. Upstream suite
+    138 → 144. Raised N-070 and N-071.
 
 - **N-053** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix`
   Postfix `if` / `unless` / `for` on any one-line statement: declarations,

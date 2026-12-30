@@ -377,7 +377,7 @@ func biPrefixClassesNoBlock(*evaluator, *ast.Call, []value.Value, *Scope) (value
 // cl is the user mixin of that name, if one is defined.
 func (ev *evaluator) evalBlockMixinCall(s *ast.MixinCall, cl *Closure, ctx *execCtx) error {
 	if cl != nil {
-		args, err := ev.evalArgs(s.Args, ctx.scope)
+		args, err := ev.mixinArgs(s, ctx.scope)
 		if err != nil {
 			return err
 		}

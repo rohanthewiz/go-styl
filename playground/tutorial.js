@@ -476,7 +476,7 @@ half(n)
   nav: 'Rest args',
   prose: [
 `<h2>Rest arguments &amp; friends</h2>
-<p>A trailing <code>args...</code> parameter collects <em>all remaining arguments</em> — commas included. That is the idiom for shorthand-property helpers and vendor prefixing:</p>`,
+<p>A trailing <code>args...</code> parameter collects <em>all remaining arguments</em>. That is the idiom for shorthand-property helpers and vendor prefixing:</p>`,
     code(`shadow(args...)
   -webkit-box-shadow args
   box-shadow args
@@ -487,10 +487,11 @@ half(n)
   -webkit-box-shadow: 0 2px 8px rgba(0,0,0,0.3), 0 0 1px rgba(0,0,0,0.4);
   box-shadow: 0 2px 8px rgba(0,0,0,0.3), 0 0 1px rgba(0,0,0,0.4);
 }`, 'css'),
-`<p>Other parameter tricks:</p>
+`<p>The collected values print with spaces (<code>pad(1px, 2px)</code> gives <code>1px 2px</code>), or with commas when each argument has several parts, like the shadows above.</p>
+<p>Other parameter tricks:</p>
 <ul>
 <li><strong>Defaults referencing earlier params</strong>: <code>size(w, h = w)</code> — one argument makes a square.</li>
-<li><strong><code>arguments</code></strong>: inside any mixin/function, the implicit <code>arguments</code> holds exactly what the caller wrote.</li>
+<li><strong><code>arguments</code></strong>: inside any mixin/function, the implicit <code>arguments</code> holds everything the caller passed, plus the defaults that filled in for the rest.</li>
 </ul>
 <div class="tip">go-styl also supports Stylus <em>transparent mixins</em>: an unknown property-looking call like <code>border-radius 4px</code> inside a mixin body can forward to a mixin of that name if you define one.</div>`,
   ],

@@ -1,0 +1,34 @@
+// The `arguments` variable, and how it and rest parameters print.
+vendor-shadow()
+  -webkit-box-shadow arguments
+  box-shadow arguments
+
+pad(sides...)
+  padding sides
+  count length(sides)
+
+pair(a, b = a)
+  all arguments
+
+total()
+  n = 0
+  for v in arguments
+    n = n + v
+  n
+
+fade()
+  rgba(arguments, 0.5)
+
+.a
+  vendor-shadow 1px 2px red
+  vendor-shadow 1px 2px red, 0 0 blue
+  pad(1px, 2px)
+  pad 1px 2px
+  pad 1px, 2px
+  pad(5px, 10px, 0 2px)
+  pair(1)
+  pair(1, 2)
+
+.b
+  width total(1, 2, 3)
+  color fade(0, 0, 0)
