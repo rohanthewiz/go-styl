@@ -54,6 +54,8 @@ const (
 	LBRACE   // {  opens an object literal (interpolation braces fold into IDENT)
 	RBRACE   // }  closes an object literal
 	IN       // in (membership test); lexed as IDENT "in", used as an ast.Binary op
+	ISA      // `is a` (type test); lexed as IDENTs, used as an ast.Binary op
+	DEFINED  // `is defined`; lexed as IDENTs, used as an ast.Unary op
 
 	COMMENT // /* ... */ block comment, preserved in output
 )
@@ -78,6 +80,7 @@ var kindNames = map[Kind]string{
 	COMMA: "COMMA", COLON: "COLON", SEMI: "SEMI", AMP: "AMP",
 	DOTDOT: "DOTDOT", ELLIPSIS: "ELLIPSIS", COMMENT: "COMMENT",
 	DOT: "DOT", LBRACE: "LBRACE", RBRACE: "RBRACE", IN: "IN",
+	ISA: "ISA", DEFINED: "DEFINED",
 }
 
 // String returns the token kind's name (handy in tests and errors).

@@ -258,13 +258,16 @@ type StringLit struct {
 // Ident is a bare word: either a variable reference or a CSS keyword (blue, solid).
 type Ident struct{ Name string }
 
-// Unary is a prefix operation, e.g. -x or !cond.
+// Unary is a one-operand operation: -x, !cond, or the postfix `x is defined`
+// (Op is token.DEFINED and X must be a name).
 type Unary struct {
 	Op token.Kind
 	X  Expr
 }
 
-// Binary is an infix operation, e.g. a * b or a == b.
+// Binary is an infix operation, e.g. a * b or a == b. Word operators have no
+// node of their own: `is` parses to the same Op as `==`, `and` as `&&`, and
+// so on (see the parser's wordOp).
 type Binary struct {
 	Op   token.Kind
 	L, R Expr

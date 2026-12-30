@@ -80,9 +80,8 @@ func index(args []value.Value) (value.Value, error) {
 	if err := wantArgs("index", args, 2); err != nil {
 		return nil, err
 	}
-	target := args[1].CSS(true)
 	for i, it := range asItems(args[0]) {
-		if it.CSS(true) == target {
+		if value.Equal(args[1], it) {
 			return &value.Number{Num: float64(i)}, nil
 		}
 	}

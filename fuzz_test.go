@@ -43,6 +43,8 @@ func FuzzCompile(f *testing.F) {
 		"a\n  b: 1 +\n",
 		"{{{}}}",
 		"a{b:c;;}}}",
+		"x = 5\na\n  if x is defined and not x is a 'unit' or x not in (1 2)\n    b not(x) or c\n",
+		"f(n)\n  n is not a 'unit'\na\n  b f(1) is\n",
 		"\t \ta\n\t\t\tb c\n",
 	} {
 		f.Add(s)

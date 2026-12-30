@@ -14,6 +14,12 @@ Under active development -- consider this Alpha. The compiler currently supports
 - Indentation-based nesting with `&` parent references and pseudo-class attachment
 - Compile-time **variables** (inlined, with lexical scoping) and `?=` conditional assignment
 - Unit-aware **arithmetic** (`+ - * / %`) and comparisons
+- **Logic**, as symbols or words: `==`/`is`, `!=`/`isnt`/`is not`, `&&`/`and`,
+  `||`/`or`, `!`/`not`, `in`/`not in`, `is a` (`x is a 'unit'`) and
+  `is defined`. `and`/`or` skip the right side when the left decides and give
+  back an operand, so `gap or 10px` is a default value. `==` compares values,
+  not their spelling: `"a" == 'a'`, `5 == 5px`, `10mm == 1cm` and
+  `white == #fff` are all true
 - Comma and space **value lists**, with indexing (`list[0]`, `list[-1]`,
   `list[0..1]`)
 - **Control flow**: `if` / `else if` / `else` / `unless`, and `for … in` loops
@@ -957,6 +963,15 @@ CSS, go-styl chooses differently on purpose:
   reference exactly as in Stylus.
 - **An object is not a property value.** `width theme` is an error pointing
   at `theme.key`; Stylus prints a JSON-like blob.
+- **`and` binds tighter than `or`.** `a and b or c` is always
+  `(a and b) or c`, and the same with `&&`/`||`. Stylus's grouping depends on
+  how the operands are written: with variables it is `a and (b or c)`, with
+  numbers `(a and b) or c`. Parenthesize a mix to be safe in both.
+- **`is not defined` and `is not a` mean what they say.** Stylus reads them as
+  `!=` against the word `defined` or `a`, so the test always passes. go-styl
+  negates the test. It also accepts `a and not b` and `x not in list`, which
+  Stylus rejects. As in Stylus, a leading `not` negates everything after it:
+  `not a and b` is `not (a and b)`; use `!a and b` for the other reading.
 - **`in` keeps CSS meaning in values.** In a property value or function
   arguments, `x in word` where `word` is not a variable stays text, so
   `linear-gradient(to right in oklch, …)` compiles as written; Stylus would

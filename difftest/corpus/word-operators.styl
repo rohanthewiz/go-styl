@@ -1,0 +1,122 @@
+// Word operators and the equality they share with == and in. Everything here
+// must match reference Stylus; deliberate differences (`is not defined`,
+// mixed and/or) are covered by word_ops_test.go instead.
+x = 5
+t = true
+f = false
+n = null
+pad = 0px
+l = 1 2 3
+o = {a: 1}
+
+big(v)
+  if v is defined and v is a 'unit' and v > 3
+    return big
+  return small
+
+// Implicit returns that start like a declaration.
+is-five(v)
+  v is 5
+both(a, b)
+  a and b
+either(a, b)
+  a or b
+flip(v)
+  not v
+kind(v)
+  type(v) is 'unit'
+listed(v)
+  v in (1 2)
+
+.conditions
+  if x is 5
+    is yes
+  if x is 6
+    is no
+  if x isnt 5
+    isnt no
+  if x is not 6
+    isnt yes
+  if t and f
+    and no
+  if t and x > 4
+    and yes
+  if f or n
+    or no
+  if f or x
+    or yes
+  if not f
+    not yes
+  if not t and f
+    not whole-expression
+  if zzz is defined
+    defined no
+  if n is defined
+    defined null-counts
+  if rgba is defined
+    defined builtin
+  unless x is 5
+    unless no
+
+.types
+  a (x is a 'unit')
+  b (#fff is a 'color')
+  c (white is a 'rgba')
+  d ('s' is a 'string')
+  e (l is a 'unit')
+  g (o is a 'object')
+  h (big is a 'function')
+  i (zzz is a 'ident')
+  j (x is a 'string')
+
+.equality
+  a (type(x) is 'unit')
+  b ("a" is 'a')
+  c (foo is 'foo')
+  d (5px is 5)
+  e (10mm is 1cm)
+  g (1s is 1000ms)
+  h (96px is 1in)
+  i (white is #fff)
+  j (white is 'white')
+  k (l is (1 2 3))
+  m (n is null)
+  o (f is null)
+  p (0 is false)
+  q (5 is '5px')
+
+.membership
+  a ('foo' in (foo bar))
+  b (2 in l)
+  c (white in (#fff #000))
+  d ('a' in o)
+  e (4 in l)
+
+.operands
+  a n or red
+  b pad or 5px
+  c 0 or 5px
+  d (1 and 2)
+  e (0 and 2)
+  g (f and zzz > 5)
+  h (t or zzz > 5)
+  i a not t
+
+.functions
+  a big(5px) big(1) big(b)
+  b is-five(5) is-five(6)
+  c both(1, 2) both(0, 2)
+  d either(1, 2) either(0, 2)
+  e flip(t) flip(f)
+  g kind(1) kind(b)
+  h listed(1) listed(5)
+
+.loops
+  for i in 1 2 3 4
+    if i is 2 or i is 4
+      w-{i} i
+
+// The words are still ordinary names elsewhere.
+.is .not .or
+  content "is not a test and or"
+  font-family Is-Bold, not-real

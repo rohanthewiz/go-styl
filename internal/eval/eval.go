@@ -916,6 +916,10 @@ func (ev *evaluator) evalIndex(ix *ast.Index, scope *Scope) (value.Value, error)
 }
 
 func (ev *evaluator) evalUnary(u *ast.Unary, scope *Scope) (value.Value, error) {
+	if u.Op == token.DEFINED {
+		// Tests the name itself, so the operand is not evaluated.
+		return ev.isDefined(u.X, scope)
+	}
 	v, err := ev.evalExpr(u.X, scope)
 	if err != nil {
 		return nil, err
@@ -947,6 +951,23 @@ func (ev *evaluator) evalBinary(b *ast.Binary, scope *Scope) (value.Value, error
 	if err != nil {
 		return nil, err
 	}
+
+	// `and`/`or` give back the operand that decided the result, not a
+	// boolean (`x or 10px` is a default value), and skip the right one when
+	// the left already decides. The skip is what makes guards work:
+	// `x is defined and x > 5` would otherwise fail comparing an undefined x.
+	if b.Op == token.AND || b.Op == token.OR {
+		l = value.Deref(l)
+		if value.Truthy(l) == (b.Op == token.OR) {
+			return l, nil
+		}
+		r, err := ev.evalExpr(b.R, scope)
+		if err != nil {
+			return nil, err
+		}
+		return value.Deref(r), nil
+	}
+
 	r, err := ev.evalExpr(b.R, scope)
 	if err != nil {
 		return nil, err
@@ -1011,18 +1032,13 @@ func (ev *evaluator) evalBinary(b *ast.Binary, scope *Scope) (value.Value, error
 	case token.IN:
 		return &value.Bool{Val: contains(r, l)}, nil
 	case token.EQ:
-		return &value.Bool{Val: l.CSS(true) == r.CSS(true)}, nil
+		return &value.Bool{Val: value.Equal(l, r)}, nil
 	case token.NEQ:
-		return &value.Bool{Val: l.CSS(true) != r.CSS(true)}, nil
+		return &value.Bool{Val: !value.Equal(l, r)}, nil
 	case token.LT, token.GT, token.LE, token.GE:
 		return ev.compareNumbers(b.Op, l, r)
-	case token.AND:
-		return &value.Bool{Val: value.Truthy(l) && value.Truthy(r)}, nil
-	case token.OR:
-		if value.Truthy(l) {
-			return l, nil
-		}
-		return r, nil
+	case token.ISA:
+		return ev.isA(l, r, scope)
 	default:
 		return nil, fmt.Errorf("unknown binary operator")
 	}

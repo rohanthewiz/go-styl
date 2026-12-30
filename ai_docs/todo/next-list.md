@@ -29,11 +29,106 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-052
+**Next ID:** N-070
 
 ## Open
 
-None.
+N-053 to N-066 come from running go-styl over the test suite that ships with
+Stylus 0.64 (`test/cases` in the stylus repo): 132 of 339 applicable cases
+match after N-052. "Silent" means the sheet compiles without an error to
+different CSS. Every example below was checked against the reference.
+
+- **N-053** · raised `2026-1230-0223-go-styl-word-operators` · value medium
+  Postfix `if` / `unless` / `for`. Silent: `color red if x` prints
+  `color: red if true`, `width i for i in 1 2 3` prints the words, and
+  `return a if a > 5` returns them. After a mixin call (`m() if x`) it is an
+  error. `styl migrate` inherits all of it.
+
+- **N-054** · raised `2026-1230-0223-go-styl-word-operators` · value medium
+  `arguments` in a mixin or function. Silent: `box-shadow arguments` prints
+  the word. Also silent: a rest parameter prints with commas
+  (`margin args` after `m(1px, 2px)` is `1px,2px`; Stylus gives `1px 2px`).
+
+- **N-055** · raised `2026-1230-0223-go-styl-word-operators` · value medium
+  `@extend` completeness, all silent. `applyExtends` (`internal/eval/eval.go`)
+  grafts onto matching rules once, so chains are lost (`.c` extends `.b`
+  extends `.a`: `.c` misses `.a`'s rules). `@extend .a, .b` matches nothing,
+  because the list is looked up as one selector. Extending `form` doesn't
+  reach `form button`. A target that doesn't exist is ignored; Stylus errors
+  unless it is marked `!optional`.
+
+- **N-056** · raised `2026-1230-0223-go-styl-word-operators` · value medium
+  `@media` composition. Silent: a variable holding a whole query
+  (`mq = "screen and (min-width: 1px)"`, `@media mq`) prints `@media mq`.
+  Nested queries print nested instead of joined with `and`
+  (`@media screen and (min-width: 5px)`), including the comma-list product.
+
+- **N-057** · raised `2026-1230-0223-go-styl-word-operators` · value medium
+  `$name` variables. The lexer rejects `$` in expressions, so `$c = red` is an
+  error. The most common gap in the suite (28 failing files use it).
+  Placeholder selectors (`$ph` with `@extend`) already work and must keep
+  working.
+
+- **N-058** · raised `2026-1230-0223-go-styl-word-operators` · value medium
+  Ternary `x ? a : b`, and `+=` `-=` `*=` `/=` `%=`. All are errors today.
+  `atObjectLiteral` in the lexer relies on there being no ternary (a bare `:`
+  marks an object).
+
+- **N-059** · raised `2026-1230-0223-go-styl-word-operators` · value medium
+  Property lookup: `height @width`, `margin-left -(@width / 2)`, looking
+  outward through the enclosing rules. An error today.
+
+- **N-060** · raised `2026-1230-0223-go-styl-word-operators` · value medium
+  Unit and string operands. Silent: `1s + 500ms` is `501s` (Stylus `1.5s`),
+  `10mm + 1cm` is `11mm`, and `1cm > 5mm` is false. `value.convertUnit`
+  already does the conversion for `==`. `'b' > 'a'` is an error. A list as a
+  condition is always true; Stylus tests its first item (`if f 1`).
+
+- **N-061** · raised `2026-1230-0223-go-styl-word-operators` · value low
+  Keyword arguments (`m(b: 1px, a: 2px)`), functions passed as arguments, and
+  anonymous functions (`@(n) { … }`). All are errors today.
+
+- **N-062** · raised `2026-1230-0223-go-styl-word-operators` · value low
+  `@block` values and block variables (`foo = @block { … }` or an indented
+  body, emitted with `{foo}`). An error today.
+
+- **N-063** · raised `2026-1230-0223-go-styl-word-operators` · value low
+  Smaller syntax gaps. Errors: `*zoom 1` hacks, `\` escapes and line
+  continuations, `()` as an empty list, `l[1] = 9`. Silent: a UTF-8 BOM ends
+  up in the first selector, `@css { … }` prints as an at-rule, and the
+  relative selectors `../`, `~/`, `/` and `^[0]` print as written.
+
+- **N-064** · raised `2026-1230-0223-go-styl-word-operators` · value low
+  Comments are never written to the CSS. Stylus keeps `/* … */` in expanded
+  output and `/*! … */` (license headers) even compressed. Silent.
+
+- **N-065** · raised `2026-1230-0223-go-styl-word-operators` · value low
+  Built-ins. Missing and passed through as text: `slice`, `image-size`,
+  `embedurl`; missing: `remove`. Missing arguments: the setter form
+  `red(color, n)` and its siblings, `ceil(n, precision)`. `type()` calls every
+  color `color` and a list `list`, where Stylus says `rgba`/`hsla` and the
+  first item's type, so `type(c) is 'rgba'` is false (`c is a 'rgba'` works).
+
+- **N-066** · raised `2026-1230-0223-go-styl-word-operators` · value medium
+  Run the upstream suite in `difftest/`. The current corpus was written
+  alongside the compiler, so its score (26/37) says little about real sheets.
+  Fetch the pinned 0.64.0 tarball in CI rather than vendoring it, keep a
+  known-diffs file for the ratchet, and skip the cases that need JS-only
+  settings (`include css`, `prefix`, `hoist atrules`, the url resolver).
+  Worth doing early, so N-053 to N-065 are measured.
+
+- **N-067** · raised `2026-1230-0223-go-styl-word-operators` · value low
+  README corrections. "Two limits apply" under `styl migrate` says comments
+  are dropped and imports always merge into one file; N-043 and N-044 fixed
+  both. "Limitations" lists none of N-053 to N-065.
+
+- **N-068** · raised `2026-1230-0223-go-styl-word-operators` · value low
+  CLI: read a sheet from stdin, an include-path flag, `-version`, several
+  input files. `cmd/styl` has 1.4% test coverage.
+
+- **N-069** · raised `2026-1230-0223-go-styl-word-operators` · value low
+  Release and CI. `v0.2.0` is about 60 commits behind `main`; tag a new version.
+  CI runs neither `staticcheck` nor `go test -race`; both are clean today.
 
 ## Roadmap
 
@@ -66,6 +161,25 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-052** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-0223-go-styl-word-operators`
+  Word operators: `is`, `isnt`, `is not`, `and`, `or`, `not`, `is a`,
+  `is defined` (plus `not in`, `is not a`, `is not defined`). They used to
+  parse as a space list, which is always true, so `if x is 6` always ran its
+  body, in `styl migrate` too.
+  - `internal/parser/wordops.go` maps words to the existing operators by
+    position; the lexer still emits plain IDENTs, so `.is`, `{is: 1}` and
+    `obj.or` are unaffected. `n is 5` alone on a line is an expression
+    (implicit return), not a property.
+  - `and`/`or` (and `&&`/`||`) skip the right side when the left decides and
+    return an operand, not a boolean.
+  - `value.Equal` replaces comparing printed CSS in `==`, `in` and `index()`,
+    which had made `type(x) == 'unit'`, `"a" == 'a'` and `white == #fff`
+    false. A zero with a unit (`0px`) is now true, as in Stylus.
+  - Deliberate differences are in the README: `and` binds tighter than `or`,
+    and `is not defined` / `is not a` negate the test.
+  - `difftest/corpus/word-operators.styl` matches stylus 0.64;
+    `word_ops_test.go` covers the differences.
 
 - **N-051** · raised `2026-1001-0030-go-styl-n050-map-relative-sources` · closed 2026-10-01, `2026-1001-0034-go-styl-n051-cli-output-dirs`
   The CLI creates missing output directories. `writeOutput`

@@ -390,6 +390,12 @@ func parseLine(ln *line) (ast.Stmt, error) {
 		return &ast.MixinCall{Name: name, Args: args, Line: ln.srcLine, Col: ln.srcCol}, nil
 	}
 
+	// `n is 5`, `not a`, `type(x) is 'unit'`: an expression, though it starts
+	// with a word the way a declaration does.
+	if e := exprStatement(toks, ln.srcLine); e != nil {
+		return &ast.ExprStmt{X: e, Line: ln.srcLine, Col: ln.srcCol}, nil
+	}
+
 	// Declaration: `property value...`, with an optional colon after the property.
 	if toks[0].Kind != token.IDENT {
 		// Not declaration-shaped: a bare expression statement (`700` or

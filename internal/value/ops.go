@@ -162,7 +162,9 @@ func Truthy(v Value) bool {
 	case *Bool:
 		return x.Val
 	case *Number:
-		return x.Num != 0
+		// Only a bare 0 is false. 0px and 0% are true, as in Stylus, so
+		// `margin or 10px` keeps an explicit 0px.
+		return x.Num != 0 || x.Unit != ""
 	case *Str:
 		return x.Val != ""
 	case *Hash:

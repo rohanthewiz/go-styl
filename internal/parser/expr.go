@@ -14,11 +14,14 @@ import (
 //	value      := spaceList ("," spaceList)*          // comma list
 //	spaceList  := binary (binary)*                    // juxtaposition (space list)
 //	binary     := unary (op unary)*                   // precedence-climbing
+//	             | "not" binary                       // negates all of it
 //	unary      := ("-" | "!" | "+") unary | primary
 //	primary    := operand ("[" value "]" | "." IDENT)*   // subscripts, members
 //	operand    := NUMBER | COLOR | STRING | IDENT ["(" args ")"] | "(" value ")"
 //	            | "{" [pair ((","|";") pair)*] "}"      // object literal
 //	pair       := (IDENT | STRING) ":" spaceList
+//
+// op includes the word operators (is, and, or, in, is a, …); see wordops.go.
 type exprParser struct {
 	toks []token.Token
 	pos  int
@@ -136,8 +139,25 @@ func (p *exprParser) unaryPos(i int) bool {
 }
 
 // parseBinary is precedence-climbing over infix operators.
+//
+// The prefix `not` is handled here rather than in parseUnary because, unlike
+// `!`, it negates everything it can reach at the current level. At the start
+// of an expression that is the whole expression, as in Stylus: `not a and b`
+// is !(a && b). After an operator it is that operator's right operand:
+// `a and not b is c or d` is (a && !(b == c)) || d. (Stylus rejects a `not`
+// in that position, so there is no other reading to match.)
 func (p *exprParser) parseBinary(minBP int) (ast.Expr, error) {
-	left, err := p.parseUnary()
+	var left ast.Expr
+	var err error
+	if p.notPrefixAt(p.pos) {
+		p.next()
+		var x ast.Expr
+		if x, err = p.parseBinary(minBP); err == nil {
+			left = &ast.Unary{Op: token.NOT, X: x}
+		}
+	} else {
+		left, err = p.parseUnary()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -148,13 +168,26 @@ func (p *exprParser) parseBinary(minBP int) (ast.Expr, error) {
 		if p.unaryPos(p.pos) {
 			break
 		}
-		bp := p.curInfixBP()
+		// An operator is a symbol token or one or more words.
+		word, isWord := p.wordOpAt(p.pos)
+		bp := word.bp
+		if !isWord {
+			bp = infixBP(p.cur().Kind)
+		}
 		if bp == 0 || bp < minBP {
 			break
 		}
-		op := p.next().Kind
-		if op == token.IDENT { // the `in` keyword (see curInfixBP)
-			op = token.IN
+		op := word.op
+		if isWord {
+			for range word.words {
+				p.next()
+			}
+		} else {
+			op = p.next().Kind
+		}
+		if word.postfix {
+			left = negateIf(word.negate, &ast.Unary{Op: op, X: left})
+			continue
 		}
 		right, err := p.parseBinary(bp + 1) // +1 => left-associative
 		if err != nil {
@@ -165,13 +198,29 @@ func (p *exprParser) parseBinary(minBP int) (ast.Expr, error) {
 		// linear-gradient(to right in oklch, …)). In a property value or a
 		// call's arguments, an `in` whose right side turns out to be a bare
 		// word stays text; see ast.Binary.InText.
-		inText := op == token.IN && (p.propValue || p.callDepth > 0)
-		left = &ast.Binary{Op: op, L: left, R: right, Literal: literal, InText: inText}
+		inText := op == token.IN && !word.negate && (p.propValue || p.callDepth > 0)
+		left = negateIf(word.negate, &ast.Binary{Op: op, L: left, R: right, Literal: literal, InText: inText})
 	}
 	return left, nil
 }
 
+// negateIf wraps e in a logical NOT when negate is set.
+func negateIf(negate bool, e ast.Expr) ast.Expr {
+	if !negate {
+		return e
+	}
+	return &ast.Unary{Op: token.NOT, X: e}
+}
+
 func (p *exprParser) parseUnary() (ast.Expr, error) {
+	if p.notPrefixAt(p.pos) { // only after another prefix: `!not x`
+		p.next()
+		x, err := p.parseUnary()
+		if err != nil {
+			return nil, err
+		}
+		return &ast.Unary{Op: token.NOT, X: x}, nil
+	}
 	switch p.cur().Kind {
 	case token.MINUS, token.NOT, token.PLUS:
 		op := p.next().Kind
@@ -183,18 +232,6 @@ func (p *exprParser) parseUnary() (ast.Expr, error) {
 	default:
 		return p.parsePrimary()
 	}
-}
-
-// curInfixBP returns the binding power of the current token as an infix
-// operator, or 0. Besides the operator tokens it recognizes the keyword `in`
-// (`'key' in obj`, `3 in list`), which Stylus binds between equality and
-// relational comparison, so `a in l == true` is `(a in l) == true`.
-func (p *exprParser) curInfixBP() int {
-	t := p.cur()
-	if t.Kind == token.IDENT && t.Text == "in" {
-		return 35
-	}
-	return infixBP(t.Kind)
 }
 
 // parsePrimary parses one operand and any subscripts or member accesses glued

@@ -142,7 +142,7 @@ func (ev *evaluator) inAsText(b *ast.Binary, scope *Scope) (value.Value, bool, e
 
 // contains implements `needle in haystack`: key presence for an object,
 // membership for a list, and equality for a single value (a lone value is a
-// one-item list). Items compare like `==`, by CSS form.
+// one-item list). Items compare like `==` (value.Equal).
 func contains(haystack, needle value.Value) bool {
 	haystack, needle = value.Deref(haystack), value.Deref(needle)
 	switch h := haystack.(type) {
@@ -151,9 +151,8 @@ func contains(haystack, needle value.Value) bool {
 	case value.Null:
 		return false
 	}
-	want := needle.CSS(true)
 	for _, it := range iterItems(haystack) {
-		if value.Deref(it).CSS(true) == want {
+		if value.Equal(needle, it) {
 			return true
 		}
 	}
