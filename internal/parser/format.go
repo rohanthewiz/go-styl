@@ -463,12 +463,22 @@ func indentBraces(lines []fmtLine, src string) {
 		// header: this line's indentation, one level deeper per block already
 		// opened (and not closed) earlier on the same line.
 		openedHere := 0
+		level := l.newInd
+		if l.kind == lkBlockCont {
+			// `*/ .a {`: the line's own indentation belongs to the comment,
+			// which shiftBlockComments has yet to move. The code on it sits
+			// where the enclosing block puts it.
+			level = 0
+			if len(headers) > 0 {
+				level = headers[len(headers)-1] + indentUnit
+			}
+		}
 		for ; ev < len(events) && events[ev].line == i; ev++ {
 			if events[ev].open && len(headers) == 0 && lastOutside >= 0 && lastOutside < len(stack) {
 				stack[lastOutside].braced = true
 			}
 			if events[ev].open {
-				headers = append(headers, l.newInd+openedHere*indentUnit)
+				headers = append(headers, level+openedHere*indentUnit)
 				openedHere++
 			} else {
 				if len(headers) > 0 {
