@@ -102,6 +102,10 @@ type execCtx struct {
 	// pure marks the body of a function called in an expression, whose
 	// result is its return value. Nothing it runs can emit CSS.
 	pure bool
+	// props are the properties `@name` can refer to, and run is how far this
+	// context's statements have got (see propref.go).
+	props *ruleProps
+	run   *blockRun
 
 	// The fields below describe where the block sits, for the context
 	// built-ins. A function or mixin body inherits them from its call site,
@@ -249,10 +253,14 @@ func evalNodes(sheet *ast.Stylesheet, opts Options) (*evaluator, []css.Node, err
 // execBlock executes a list of statements within ctx, stopping early if a return
 // fires.
 func (ev *evaluator) execBlock(stmts []ast.Stmt, ctx *execCtx) error {
-	for _, stmt := range stmts {
+	run := &blockRun{stmts: stmts, outer: ctx.run}
+	ctx.run = run
+	defer func() { ctx.run = run.outer }()
+	for i, stmt := range stmts {
 		if ctx.returned {
 			return nil
 		}
+		run.next = i + 1
 		if err := ev.execStmt(stmt, ctx); err != nil {
 			return err
 		}
@@ -324,6 +332,7 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 			Pos:       css.Pos{Line: s.Line, Col: s.Col, File: ctx.file},
 			ValuePos:  css.Pos{Line: s.ValueLine, Col: s.ValueCol, File: ctx.file},
 		})
+		ctx.noteProp(prop, v, nil)
 		return nil
 	case *ast.RuleSet:
 		return ev.evalRuleSet(s, ctx)
@@ -427,6 +436,7 @@ func (ev *evaluator) evalRuleSet(rs *ast.RuleSet, ctx *execCtx) error {
 		stack: append(ctx.stack[:len(ctx.stack):len(ctx.stack)], selfs), media: ctx.media, prefix: ctx.prefix, block: ctx.block}
 	var tail []css.Node
 	child.at = mediaPlace{query: ctx.at.query, out: ctx.at.out, tail: &tail}
+	openRule(child, ctx)
 	if err := ev.execBlock(rs.Body, child); err != nil {
 		return err
 	}
@@ -595,6 +605,7 @@ func (ev *evaluator) invoke(cl *Closure, args callArgs, emit *execCtx, blk *pass
 		if fctx.propRule == nil {
 			fctx.propRule = caller.propRule
 		}
+		fctx.props = caller.props
 	}
 	if emit != nil {
 		fctx.rule = emit.rule
@@ -757,6 +768,8 @@ func (ev *evaluator) evalExpr(e ast.Expr, scope *Scope) (value.Value, error) {
 			return v, nil
 		}
 		return &value.Ident{Name: x.Name}, nil
+	case *ast.PropRef:
+		return ev.evalPropRef(x)
 	case *ast.Unary:
 		return ev.evalUnary(x, scope)
 	case *ast.Binary:

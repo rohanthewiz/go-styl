@@ -38,10 +38,6 @@ Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
 
-- **N-059** · raised `2026-1230-0223-go-styl-word-operators` · value medium
-  Property lookup: `height @width`, `margin-left -(@width / 2)`, looking
-  outward through the enclosing rules. An error today.
-
 - **N-060** · raised `2026-1230-0223-go-styl-word-operators` · value medium
   Unit and string operands. Silent: `1s + 500ms` is `501s` (Stylus `1.5s`),
   `10mm + 1cm` is `11mm`, and `1cm > 5mm` is false. `value.convertUnit`
@@ -130,6 +126,21 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-059** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1450-go-styl-n058-n059-n060-operators-lookup-units`
+  `@width` in a value (`ast.PropRef`, `internal/eval/propref.go`). Each rule
+  keeps the values it has declared; the lookup takes the last one above in the
+  same rule, then the enclosing rules outward. An enclosing rule counts as a
+  whole, as in Stylus, so a declaration it hasn't reached yet is evaluated
+  early (`laterProp`). Mixins, functions and `{block}` bodies read the
+  properties of the rule they run in. Missing is null.
+  - Migrate keeps the value live (`height: var(--pad)`, `calc(var(--pad) / 2)`)
+    or notes it as frozen.
+  - Deliberate differences (README): the value comes without `!important`.
+    `@width * 2` as a function's last line is its result; Stylus prints it
+    as an at-rule.
+  - `propref_test.go`, `difftest/corpus/property-lookup.styl`. Upstream suite
+    173 → 176.
 
 - **N-058** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1450-go-styl-n058-n059-n060-operators-lookup-units`
   `cond ? a : b` (`ast.Ternary`, `parseTernary`): each branch is a space list,

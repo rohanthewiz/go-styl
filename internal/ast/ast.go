@@ -276,6 +276,10 @@ type StringLit struct {
 // Ident is a bare word: either a variable reference or a CSS keyword (blue, solid).
 type Ident struct{ Name string }
 
+// PropRef is a property lookup, `@width`: the value of a property declared in
+// this rule or an enclosing one. Name has no '@'.
+type PropRef struct{ Name string }
+
 // Unary is a one-operand operation: -x, !cond, or the postfix `x is defined`
 // (Op is token.DEFINED and X must be a name).
 type Unary struct {
@@ -352,6 +356,7 @@ func (*NumberLit) exprNode() {}
 func (*ColorLit) exprNode()  {}
 func (*StringLit) exprNode() {}
 func (*Ident) exprNode()     {}
+func (*PropRef) exprNode()   {}
 func (*Unary) exprNode()     {}
 func (*Binary) exprNode()    {}
 func (*Ternary) exprNode()   {}

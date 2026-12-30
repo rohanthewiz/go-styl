@@ -71,7 +71,7 @@ difftest/upstream/cases/function.arguments.styl diff
 difftest/upstream/cases/functions.anonymous.styl go-error 11:3: expected a property declaration, got "})"
 difftest/upstream/cases/functions.call.mixin.styl go-error 46:1: unexpected ")" in expression
 difftest/upstream/cases/functions.call.styl diff
-difftest/upstream/cases/functions.call.to-string.styl go-error 3:3: unexpected character "@"
+difftest/upstream/cases/functions.call.to-string.styl diff
 difftest/upstream/cases/functions.defaults.styl diff
 difftest/upstream/cases/functions.multi-line.styl go-error 4:1: expected a property declaration, got ", y = 10"
 difftest/upstream/cases/functions.multiple-calls.styl go-error 18:3: unexpected "=" in expression
@@ -101,7 +101,6 @@ difftest/upstream/cases/keyframes.styl go-error 14:3: undefined mixin "to"
 difftest/upstream/cases/kwargs.styl go-error 11:3: unexpected ":" in expression
 difftest/upstream/cases/literal.color.styl go-error 2:3: invalid hex color "#e"
 difftest/upstream/cases/literal.styl diff
-difftest/upstream/cases/media.bubble.styl go-error 105:7: unexpected character "@"
 difftest/upstream/cases/media.complex.styl go-error 47:3: unexpected character "."
 difftest/upstream/cases/media.styl go-error 22:3: "if false" requires an indented block
 difftest/upstream/cases/mixin.pass-keyword-args.styl go-error 3:3: unexpected ":" in expression
@@ -112,7 +111,6 @@ difftest/upstream/cases/mixins.return.styl diff
 difftest/upstream/cases/moz-document-import.styl diff
 difftest/upstream/cases/moz-document.styl diff
 difftest/upstream/cases/multiline.styl go-error 19:27: expected a property declaration, got ", 20%"
-difftest/upstream/cases/negative-property-lookup.styl go-error 3:5: unexpected character "@"
 difftest/upstream/cases/object.complex.styl go-error 81:3: unexpected "=" in expression
 difftest/upstream/cases/object.mixin.styl go-error 96:1: unexpected character "\\"
 difftest/upstream/cases/object.styl go-error 26:11: expected a property declaration, got ": value"
@@ -132,9 +130,8 @@ difftest/upstream/cases/parent.complex.styl diff
 difftest/upstream/cases/parent.styl diff
 difftest/upstream/cases/parse.styl go-error 8:1: undefined mixin "body{}"
 difftest/upstream/cases/properties.styl go-error 22:3: expected a property declaration, got ")"
-difftest/upstream/cases/property-access.bubble.styl go-error 4:3: unexpected character "@"
-difftest/upstream/cases/property-access.siblings.styl go-error 3:3: unexpected character "@"
-difftest/upstream/cases/property-access.styl go-error 7:3: unexpected character "@"
+difftest/upstream/cases/property-access.siblings.styl diff
+difftest/upstream/cases/property-access.styl go-error 19:3: cannot apply "+" to ident and unit
 difftest/upstream/cases/regression.1182.styl go-error 8:5: unexpected "=" in expression
 difftest/upstream/cases/regression.1206.styl go-error 2:3: invalid hex color "#000FFFA"
 difftest/upstream/cases/regression.1214.styl go-error 2:3: unexpected ")" in expression

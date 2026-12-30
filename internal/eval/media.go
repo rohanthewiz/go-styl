@@ -285,8 +285,10 @@ func computes(e ast.Expr) bool {
 		case token.PLUS, token.MINUS, token.STAR, token.POW, token.SLASH, token.PERCENT:
 			return true
 		}
-	case *ast.Ternary:
+	case *ast.Ternary, *ast.PropRef:
 		return true
+	case *ast.Unary:
+		return computes(x.X)
 	case *ast.List:
 		for _, it := range x.Items {
 			if computes(it) {

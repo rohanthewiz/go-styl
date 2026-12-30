@@ -339,6 +339,15 @@ func parseLine(ln *line) (ast.Stmt, error) {
 
 	// Any other leaf at-rule (@charset, @namespace, …) passes through verbatim.
 	if strings.HasPrefix(text, "@") {
+		// `@width * 2` as a function's result is an operation on a property.
+		// (Stylus copies it to the output like an at-rule.)
+		if ln.inFunc {
+			if toks, err := lexLine(text, ln.srcLine); err == nil {
+				if e, err := parseExpr(toks, ln.srcLine); err == nil && isOperation(e) {
+					return &ast.ExprStmt{X: e, Line: ln.srcLine, Col: ln.srcCol}, nil
+				}
+			}
+		}
 		return parseAtRule(ln)
 	}
 

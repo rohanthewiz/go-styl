@@ -65,6 +65,13 @@ func (l *lexer) run() error {
 				return err
 			}
 
+		case c == '@' && (isIdentStart(l.peek(1)) || l.peek(1) == '-'):
+			start := l.pos
+			for l.pos++; l.pos < len(l.src) && isIdentPart(l.src[l.pos]); {
+				l.pos++
+			}
+			l.toks = append(l.toks, token.Token{Kind: token.AT, Text: string(l.src[start:l.pos]), Line: l.line, Col: start + 1})
+
 		case unicode.IsDigit(c) || (c == '.' && l.peekIsDigit(1)):
 			l.scanNumber()
 

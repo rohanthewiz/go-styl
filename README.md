@@ -15,6 +15,8 @@ Under active development -- consider this Alpha. The compiler currently supports
 - Compile-time **variables** (inlined, with lexical scoping) and `?=` conditional
   assignment. A name may contain `$` (`$size = 10px`), which is part of the name
 - Unit-aware **arithmetic** (`+ - * / %`) and comparisons
+- **Property lookup**: `@width` is the value of the `width` set in the same rule,
+  or in the nearest enclosing one (`margin-left -(@width / 2)`)
 - **Choice**: `cond ? a : b`, where each branch may be a list
   (`margin wide ? 1px 2px : 0`), and compound assignment (`+=`, `-=`, `*=`,
   `/=`, `%=`), also on object keys
@@ -973,7 +975,8 @@ CSS, go-styl chooses differently on purpose:
   URI.
 - **`!important` belongs to the declaration.** In
   `color x ? red : blue !important` both colors get it; Stylus only gives it to
-  the last branch.
+  the last branch. `border-color @color` takes the color without the
+  `!important` it was declared with, which Stylus copies.
 - **`-$size` negates.** Stylus reads it as a name of its own and prints
   `-$size`. A plain name keeps Stylus's reading: `-size` is the word `-size`,
   since CSS has such words (`-webkit-box`); write `-(size)` or `$size`.

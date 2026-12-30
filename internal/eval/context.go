@@ -322,6 +322,7 @@ func biAddProperty(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) (va
 		Value:    args[1].CSS(ev.opts.Pretty),
 		Pos:      rule.Pos,
 	})
+	site.noteProp(name, args[1], nil)
 	return value.Null{}, nil
 }
 
@@ -423,7 +424,7 @@ func (ev *evaluator) blockSlotCtx(ctx *execCtx) (*execCtx, []ast.Stmt, error) {
 		return ctx, nil, nil
 	}
 	child := &execCtx{scope: blk.scope.Child(), file: blk.file, dir: blk.dir, mixin: blk.mixin, block: blk.outer,
-		rule: ctx.rule, parents: ctx.parents, sink: ctx.sink, stack: ctx.stack, media: ctx.media, at: ctx.at,
+		rule: ctx.rule, parents: ctx.parents, sink: ctx.sink, stack: ctx.stack, media: ctx.media, at: ctx.at, props: ctx.props,
 		prefix: ctx.prefix, propRule: ctx.propRule}
 	return child, blk.body, nil
 }

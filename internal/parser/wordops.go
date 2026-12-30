@@ -158,9 +158,17 @@ func exprStatement(toks []token.Token, ln *line) ast.Expr {
 	if err != nil {
 		return nil
 	}
+	if !isOperation(e) {
+		return nil
+	}
+	return e
+}
+
+// isOperation reports whether e is one operation rather than a value or list.
+func isOperation(e ast.Expr) bool {
 	switch e.(type) {
 	case *ast.Unary, *ast.Binary, *ast.Ternary:
-		return e
+		return true
 	}
-	return nil
+	return false
 }

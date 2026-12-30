@@ -18,7 +18,7 @@ const (
 	NUMBER // numeric literal, with optional trailing unit captured in Text (e.g. "10px")
 	STRING // quoted string literal, quotes stripped, Quote records the original quote rune
 	COLOR  // hex color literal including '#', e.g. "#fff" or "#aabbcc"
-	AT     // at-keyword including '@', e.g. "@media"
+	AT     // property lookup including '@', e.g. "@width"
 
 	// Operators
 	ASSIGN   // =

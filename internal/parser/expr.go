@@ -19,7 +19,7 @@ import (
 //	             | "not" binary                       // negates all of it
 //	unary      := ("-" | "!" | "+") unary | primary
 //	primary    := operand ("[" value "]" | "." IDENT)*   // subscripts, members
-//	operand    := NUMBER | COLOR | STRING | IDENT ["(" args ")"] | "(" value ")"
+//	operand    := NUMBER | COLOR | STRING | "@" name | IDENT ["(" args ")"] | "(" value ")"
 //	            | "{" [pair ((","|";") pair)*] "}"      // object literal
 //	pair       := (IDENT | STRING) ":" spaceList
 //
@@ -388,6 +388,9 @@ func (p *exprParser) parseOperand() (ast.Expr, error) {
 	case token.AMP:
 		p.next()
 		return &ast.Ident{Name: "&"}, nil
+	case token.AT:
+		p.next()
+		return &ast.PropRef{Name: t.Text[1:]}, nil
 	case token.LBRACE:
 		return p.parseObject()
 	case token.LPAREN:
@@ -446,7 +449,7 @@ func (p *exprParser) parseArgs() ([]ast.Expr, error) {
 // detect juxtaposition for space-separated lists).
 func startsTerm(k token.Kind) bool {
 	switch k {
-	case token.NUMBER, token.COLOR, token.STRING, token.IDENT, token.LPAREN, token.AMP, token.LBRACE:
+	case token.NUMBER, token.COLOR, token.STRING, token.IDENT, token.LPAREN, token.AMP, token.LBRACE, token.AT:
 		return true
 	}
 	return false

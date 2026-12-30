@@ -235,6 +235,16 @@ body
 they bind in the current scope, so inside a rule or function an outer variable
 keeps its value.
 
+`@name` in a value reads a **property**: the one set above in the same rule, or in
+the nearest enclosing rule (its last one, even further down). It is null when there
+is none, so `z-index 1 unless @z-index` sets a default.
+
+```stylus
+.box
+  width 200px
+  margin-left -(@width / 2)    // -100px
+```
+
 Lexical scoping: a ruleset/mixin/function body sees its enclosing scope and may
 shadow names locally.
 

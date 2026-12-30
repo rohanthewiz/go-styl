@@ -281,10 +281,14 @@ func Migrate(sheet *ast.Stylesheet, opts MigrateOptions) (MigrateResult, error) 
 // a file, hoisted nodes are flushed after each statement so they land
 // right after the block they came from.
 func (m *migrator) walk(stmts []ast.Stmt, mc *mctx) error {
-	for _, stmt := range stmts {
+	run := &blockRun{stmts: stmts, outer: mc.ec.run}
+	mc.ec.run = run
+	defer func() { mc.ec.run = run.outer }()
+	for i, stmt := range stmts {
 		if mc.ec.returned {
 			return nil
 		}
+		run.next = i + 1
 		mark, nvars := len(mc.node.kids), len(m.vars)
 		if err := m.exec(stmt, mc); err != nil {
 			return err
@@ -529,7 +533,7 @@ func (m *migrator) assign(a *ast.Assignment, ec *execCtx) error {
 			// --mid: calc(var(--top) + var(--bottom)). Only side-effect-free
 			// expressions qualify, since this evaluates them a second time
 			// (push(list, x) would push twice).
-			if refs := varRefs(a.Value, ec.scope); len(refs) > 0 {
+			if refs := m.ev.varRefs(a.Value, ec.scope); len(refs) > 0 {
 				frozen := missingVars(v.CSS(true), refs)
 				if isPureExpr(a.Value) {
 					def, fz, err := m.liveValue(a.Value, ec.scope, "--"+w.Name)
@@ -634,11 +638,20 @@ func (m *migrator) cssName(name string) string {
 // varRefs returns the custom property names that e references directly
 // through a variable (root variables, and locals or parameters holding
 // one), in first-seen order.
-func varRefs(e ast.Expr, scope *Scope) []string {
+func (ev *evaluator) varRefs(e ast.Expr, scope *Scope) []string {
 	var out []string
 	var visit func(ast.Expr)
 	visit = func(e ast.Expr) {
 		switch x := e.(type) {
+		case *ast.PropRef:
+			// Whatever the declaration it names refers to.
+			if p, ok, err := ev.lookupProp(x.Name); ok && err == nil {
+				for _, r := range p.refs {
+					if !slices.Contains(out, r) {
+						out = append(out, r)
+					}
+				}
+			}
 		case *ast.Ident:
 			if v, ok := scope.Get(x.Name); ok {
 				if w, isVar := v.(*value.Var); isVar && !slices.Contains(out, w.Name) {
@@ -698,17 +711,25 @@ func (m *migrator) decl(s *ast.Declaration, mc *mctx) error {
 	}
 	var val string
 	var frozen []string
-	if len(varRefs(s.Value, ec.scope)) == 0 {
-		v, err := m.evalCSS(s.Value, ec.scope, prop)
+	refs := m.ev.varRefs(s.Value, ec.scope)
+	if len(refs) == 0 {
+		v, css, err := m.evalCSS(s.Value, ec.scope, prop)
 		if err != nil {
 			return err
 		}
-		val = v
+		val = css
+		ec.noteProp(prop, v, nil)
 	} else {
 		val, frozen, err = m.liveValue(s.Value, ec.scope, prop)
 		if err != nil {
 			return err
 		}
+		// liveValue evaluates the value in pieces; `@prop` needs it whole.
+		v, err := m.ev.evalExpr(s.Value, ec.scope)
+		if err != nil {
+			return err
+		}
+		ec.noteProp(prop, v, refs)
 	}
 	// add-property() inside a function in the value lands before the
 	// declaration, as in the evaluator.
@@ -723,17 +744,17 @@ func (m *migrator) decl(s *ast.Declaration, mc *mctx) error {
 	return nil
 }
 
-// evalCSS evaluates a declaration value (or part of one) to CSS text,
-// rejecting objects as the evaluator does.
-func (m *migrator) evalCSS(e ast.Expr, scope *Scope, prop string) (string, error) {
+// evalCSS evaluates a declaration value (or part of one), returning it with
+// its CSS text and rejecting objects as the evaluator does.
+func (m *migrator) evalCSS(e ast.Expr, scope *Scope, prop string) (value.Value, string, error) {
 	v, err := m.ev.evalExpr(e, scope)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	if _, isObj := value.Deref(v).(*value.Hash); isObj {
-		return "", fmt.Errorf("property %q: an object is not a CSS value (read a key with obj.key or obj[key])", prop)
+		return nil, "", fmt.Errorf("property %q: an object is not a CSS value (read a key with obj.key or obj[key])", prop)
 	}
-	return v.CSS(true), nil
+	return v, v.CSS(true), nil
 }
 
 // liveValue renders a value that reads custom-property variables, keeping
@@ -765,13 +786,13 @@ func (m *migrator) liveValue(e ast.Expr, scope *Scope, prop string) (val string,
 		}
 		return strings.Join(parts, sep), frozen, nil
 	}
-	refs := varRefs(e, scope)
+	refs := m.ev.varRefs(e, scope)
 	if b, ok := e.(*ast.Binary); ok && isCalcOp(b.Op) && !b.Literal && len(refs) > 0 {
 		if inner, _, ok := m.calcTerm(b, scope); ok {
 			return "calc(" + inner + ")", nil, nil
 		}
 	}
-	val, err = m.evalCSS(e, scope, prop)
+	_, val, err = m.evalCSS(e, scope, prop)
 	if err != nil {
 		return "", nil, err
 	}
@@ -851,6 +872,7 @@ func (m *migrator) ruleSet(rs *ast.RuleSet, mc *mctx) error {
 	child := &execCtx{scope: ec.scope.Child(), rule: rule, parents: combined, sink: ec.sink,
 		dir: ec.dir, file: ec.file, mixin: ec.mixin,
 		stack: append(ec.stack[:len(ec.stack):len(ec.stack)], selfs), media: ec.media, prefix: ec.prefix, block: ec.block}
+	openRule(child, ec)
 	if err := m.walk(rs.Body, &mctx{ec: child, node: node, chain: mc.chain, inRule: true}); err != nil {
 		return err
 	}
@@ -990,7 +1012,7 @@ func (m *migrator) mixinCall(s *ast.MixinCall, mc *mctx) error {
 		return err
 	}
 	fctx := &execCtx{scope: fscope, file: cl.File, mixin: cl.Def.Name, block: newPassedBlock(s.Block, ec),
-		rule: ec.rule, parents: ec.parents, sink: ec.sink, dir: ec.dir,
+		rule: ec.rule, parents: ec.parents, sink: ec.sink, dir: ec.dir, props: ec.props,
 		stack: ec.stack, media: ec.media, prefix: ec.prefix, propRule: ec.rule}
 	if fctx.propRule == nil {
 		fctx.propRule = ec.propRule
@@ -1056,7 +1078,7 @@ func (m *migrator) ifStmt(s *ast.If, mc *mctx) error {
 	body := s.Else
 	var refs []string
 	for _, br := range s.Branches {
-		refs = append(refs, varRefs(br.Cond, ec.scope)...)
+		refs = append(refs, m.ev.varRefs(br.Cond, ec.scope)...)
 		cond, err := m.ev.evalExpr(br.Cond, ec.scope)
 		if err != nil {
 			return err
@@ -1271,6 +1293,7 @@ func (m *migrator) atRule(s *ast.AtRule, mc *mctx) error {
 		node.head = head(params)
 		place()
 		child := &execCtx{scope: ec.scope.Child(), rule: scratchRule([]string{node.head}), sink: ec.sink, dir: ec.dir, file: ec.file, block: ec.block}
+		openRule(child, ec)
 		return m.walk(s.Body, &mctx{ec: child, node: node, chain: mc.chain})
 	case "keyframes":
 		node.head = head(params)
@@ -1288,6 +1311,7 @@ func (m *migrator) atRule(s *ast.AtRule, mc *mctx) error {
 		mc.node.kids = append(mc.node.kids, node)
 		child := &execCtx{scope: ec.scope.Child(), parents: ec.parents, sink: ec.sink, dir: ec.dir,
 			file: ec.file, mixin: ec.mixin, stack: ec.stack, media: ec.media, prefix: ec.prefix, block: ec.block}
+		openRule(child, ec)
 		if strings.HasPrefix(node.head, "@media") {
 			child.media = node.head
 		}
@@ -1656,7 +1680,7 @@ func (m *migrator) calcTerm(e ast.Expr, scope *Scope) (string, *value.Number, bo
 		return l + " " + opText(b.Op) + " " + r, n, true
 	}
 	switch e.(type) {
-	case *ast.Ident, *ast.NumberLit:
+	case *ast.Ident, *ast.NumberLit, *ast.PropRef:
 	default:
 		// Calls, colors, strings: not calc() material.
 		return "", nil, false

@@ -60,6 +60,7 @@ func (ev *evaluator) evalAtDeclBlock(header string, body []ast.Stmt, ctx *execCt
 	ev.rules = append(ev.rules, rule)
 
 	child := &execCtx{scope: ctx.scope.Child(), rule: rule, sink: ctx.sink, dir: ctx.dir, block: ctx.block}
+	openRule(child, ctx)
 	return ev.execBlock(body, child)
 }
 
@@ -87,6 +88,7 @@ func (ev *evaluator) evalAtNested(name, params string, body []ast.Stmt, ctx *exe
 	atr := &css.AtRule{Pos: pos}
 	child := &execCtx{scope: ctx.scope.Child(), parents: ctx.parents, sink: &atr.Nodes, dir: ctx.dir,
 		file: ctx.file, mixin: ctx.mixin, stack: ctx.stack, media: ctx.media, prefix: ctx.prefix, block: ctx.block}
+	openRule(child, ctx)
 	if name == "media" {
 		query, out, never := ctx.at.placeMedia(params, ctx.sink)
 		if !never {

@@ -1,0 +1,41 @@
+// `@name`: the value of a property set in this rule or an enclosing one.
+centered()
+  margin-left: -(@width / 2)
+  z-index 1 unless @z-index
+
+twice()
+  return @width * 2
+
+.a
+  width 200px
+  height 80px
+  margin-top: -@height
+  padding (@width / 10) @height
+  missing @nothing is null
+  .in
+    height @width
+    .deep
+      top @width + 1
+  width 100px
+
+.b
+  width 10px
+  z-index 5
+  centered()
+  left twice()
+
+.c
+  width 10px
+  centered()
+  @media print
+    left @width
+    width 20px
+    right @width
+  .d
+    if true
+      top @later
+  later 3px
+
+@font-face
+  width 66%
+  height @width
