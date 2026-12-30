@@ -105,9 +105,9 @@ func biSelector(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) (value
 	case 1:
 		switch a := args[0].(type) {
 		case *value.Str:
-			// Stylus returns a selector without a parent reference unchanged,
-			// rather than nesting it under the current one.
-			if !strings.Contains(a.Val, "&") && !strings.Contains(a.Val, "^[") {
+			// Stylus returns a selector without a reference unchanged, rather
+			// than nesting it under the current one.
+			if !strings.Contains(a.Val, "&") && !hasSelectorRef(a.Val) {
 				return &value.Str{Val: a.Val, Quote: '\''}, nil
 			}
 			levels = []string{a.Val}
@@ -132,9 +132,14 @@ func biSelector(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) (value
 		levels = parts
 	}
 
-	sels := site.parents
+	sels, stack := site.parents, site.stack
 	for _, lvl := range levels {
-		sels = combineSelectors(sels, parser.SplitSelectors(lvl), ev.opts.Pretty)
+		selfs := parser.SplitSelectors(lvl)
+		var err error
+		if sels, err = nestSelectors(stack, sels, selfs, ev.opts.Pretty); err != nil {
+			return nil, err
+		}
+		stack = append(stack[:len(stack):len(stack)], selfs)
 	}
 	if len(sels) == 0 {
 		return &value.Str{Val: "&", Quote: '\''}, nil

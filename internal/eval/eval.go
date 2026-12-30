@@ -389,6 +389,12 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 		return ev.evalImport(s, ctx)
 	case *ast.AtRule:
 		return ev.evalAtRule(s, ctx)
+	case *ast.CSSLiteral:
+		if ctx.rule != nil {
+			return fmt.Errorf("@css can't be inside a selector: its text is copied to the output as it stands")
+		}
+		*ctx.sink = append(*ctx.sink, &css.RawNode{Text: s.Text})
+		return nil
 	case *ast.BlockSlot:
 		if ctx.pure {
 			// No output to insert a block into, so `{name}` is its value.
@@ -433,12 +439,16 @@ func (ev *evaluator) evalRuleSet(rs *ast.RuleSet, ctx *execCtx) error {
 		if err != nil {
 			return err
 		}
+		r = unescapeSelector(r)
 		if ctx.prefix != "" {
 			r = prefixClasses(r, ctx.prefix)
 		}
 		selfs[i] = r
 	}
-	combined := combineSelectors(ctx.parents, selfs, ev.opts.Pretty)
+	combined, err := nestSelectors(ctx.stack, ctx.parents, selfs, ev.opts.Pretty)
+	if err != nil {
+		return err
+	}
 	// Nested comma groups multiply (parents × selfs); recursion can make that
 	// exponential, so bail out before memory does.
 	if len(combined) > maxSelectors {
@@ -804,6 +814,12 @@ func (ev *evaluator) evalExpr(e ast.Expr, scope *Scope) (value.Value, error) {
 			return v, nil
 		}
 		return ev.evalWord(x.Name, scope), nil
+	case *ast.AssignExpr:
+		if err := ev.evalAssignment(x.Assignment, scope); err != nil {
+			return nil, err
+		}
+		v, _ := scope.Get(x.Name)
+		return v, nil
 	case *ast.FuncLit:
 		file := ev.opts.Filename
 		if ev.cur != nil {

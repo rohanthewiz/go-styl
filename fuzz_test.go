@@ -30,6 +30,8 @@ func FuzzCompile(f *testing.F) {
 	}
 	for _, s := range []string{
 		"a\n  b: c\n",
+		".a, .b\n  &-c\n    ../ .d, ^[0]:e &, ~/ f, /g, ^[-1..1]\n      h i\n      ^[1]\n        j k\n",
+		"l = ()\nl[2] = 1\nl[0..1] = l\n.a{*b:c\\9;d:e \\, f}\n.g{}\n@css { h{i:j} }\nm(n,\n  o)\n  p:\n    q \\\n    r = s\n",
 		"f = @(a, b = 1) {\n  a + b\n}\ng(h, x)\n  h(x, b: 2)\n.a\n  w g(f, 1) g(@(y){ return y }, 2)\n  g(x: 1, h: f)\n",
 		"k = @block {\n  c: d\n  .e { f: g }\n}\nl =\n  h i\n.j\n  {k}\n  {l}\nm(n)\n  {n}\n  {block}\n.o\n  m({p: q, '&:r': {s: t}})\n  +m(k)\n    u v\n",
 		"m()\n  w @w\n  @w * 2\n.a\n  w 1px\n  h -(@w / 2) @q\n  .b\n    x @y @w\n    @media (a: @x)\n      m()\n  y @y\n  y @w[0]\n",

@@ -108,6 +108,8 @@ func exprNames(e ast.Expr, add func(string)) {
 	case *ast.Binary:
 		exprNames(n.L, add)
 		exprNames(n.R, add)
+	case *ast.AssignExpr:
+		exprNames(n.Value, add)
 	case *ast.FuncLit:
 		// The body's own names, without the ones its parameters bind.
 		params := map[string]bool{}

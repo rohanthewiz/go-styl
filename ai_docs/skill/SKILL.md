@@ -295,7 +295,8 @@ width  10px-5px       // subtraction:    "5px"
 top    -5px           // negative value
 ```
 
-Lists are space- or comma-separated:
+Lists are space- or comma-separated; `()` is an empty one, and `l[1] = 5px` sets
+an item:
 
 ```stylus
 padding 1px 2px 3px 4px        // space list
@@ -321,6 +322,9 @@ h1, h2, h3         // comma groups distribute over nesting
   small
     font-weight normal
 ```
+
+Other levels can be named too: `../ .x` (one level up), `~/ .x` (the outermost),
+`/ .x` (the root), `^[0]` (level 0, `^[-1]` from the inside) and `^[1..2]`.
 
 `&` attaches directly; `:`-leading and `> + ~` combinators are handled. Selector
 comma-splitting respects `()`, `[]`, and strings, so `a[href$="a,b"]` and

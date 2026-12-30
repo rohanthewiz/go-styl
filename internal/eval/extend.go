@@ -240,6 +240,9 @@ func (g *extGraph) passOn(n *extNode, sels []string, path []*extReq) error {
 		}
 		below := sels
 		if !kid.copyOf {
+			if anySelectorRef(kid.selfs) {
+				continue // see writeRules
+			}
 			below = combineSelectors(sels, kid.selfs, g.pretty)
 			if len(below) > maxSelectors {
 				return fmt.Errorf("@extend adds more than %d selectors to one rule", maxSelectors)
@@ -271,6 +274,11 @@ func (g *extGraph) writeRules() error {
 			continue
 		}
 		own := n.sels
+		if below && anySelectorRef(n.selfs) {
+			// A selector that names a level (`../ .x`) was compiled from the
+			// levels around it, which an extending selector doesn't have.
+			below = false
+		}
 		if below {
 			own = n.parent.eff
 			if !n.copyOf {

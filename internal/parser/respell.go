@@ -167,14 +167,14 @@ func respellEdits(src string) []lineEdit {
 				t := true
 				form = &t
 			}
+			switch s.(type) {
+			case *ast.Declaration, *ast.Assignment, *ast.MemberAssign, *ast.MixinCall, *ast.Return, *ast.ExprStmt:
+				valueStmt[i] = true
+			}
 			var ok bool
 			next, ok = respellStmt(code, s, form)
 			if !ok {
 				continue
-			}
-			switch s.(type) {
-			case *ast.Declaration, *ast.Assignment, *ast.MemberAssign, *ast.MixinCall, *ast.Return, *ast.ExprStmt:
-				valueStmt[i] = true
 			}
 		case lkCommaCont:
 			// A continuation line of a multi-line value list.

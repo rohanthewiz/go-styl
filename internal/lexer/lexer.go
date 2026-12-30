@@ -89,6 +89,9 @@ func (l *lexer) run() error {
 			l.toks = append(l.toks, token.Token{Kind: token.LBRACE, Text: "{", Line: l.line, Col: l.pos + 1})
 			l.pos++
 
+		case c == '\\' && l.peek(1) != 0:
+			l.scanEscape()
+
 		case isIdentStart(c) || c == '{':
 			// '{' starts an interpolation that scanIdent folds into the token.
 			l.scanIdent()
@@ -129,19 +132,21 @@ func CodeLiteral(runes []rune, at int) (open, end int) {
 	return i, matchClose(runes, i, '{', '}')
 }
 
-// codeHead returns the index after a code literal's head, `@(params)` or
-// `@block`, or -1.
+// codeHead returns the index after a code literal's head, `@(params)`,
+// `@block` or `@css`, or -1. (@css isn't an expression, but its text needs the
+// same handling on the way to the parser.)
 func codeHead(runes []rune, at int) int {
-	const word = "@block"
 	if at+1 < len(runes) && runes[at+1] == '(' {
 		if end := matchClose(runes, at+1, '(', ')'); end >= 0 {
 			return end + 1
 		}
 		return -1
 	}
-	i := at + len(word)
-	if i <= len(runes) && string(runes[at:i]) == word && (i == len(runes) || !isIdentPart(runes[i])) {
-		return i
+	for _, word := range []string{"@block", "@css"} {
+		i := at + len(word)
+		if i <= len(runes) && string(runes[at:i]) == word && (i == len(runes) || !isIdentPart(runes[i])) {
+			return i
+		}
 	}
 	return -1
 }
@@ -175,6 +180,29 @@ func matchClose(runes []rune, open int, left, right rune) int {
 }
 
 func (l *lexer) atCode() bool { return codeHead(l.src, l.pos) >= 0 }
+
+// scanEscape reads a backslash and what it escapes. As in Stylus that is the
+// character itself, with no meaning to the expression: `14px \+ 1.2` is three
+// values, and `\,` puts a comma in the middle of a list item.
+//
+// The exception is `\9` glued to a value, the old hack that only Internet
+// Explorer reads (`width: 100px\9`, `\0/`). It stays with the value, backslash
+// included. Stylus prints `100px 9`, which no browser reads.
+func (l *lexer) scanEscape() {
+	start := l.pos
+	if n := len(l.toks); unicode.IsDigit(l.peek(1)) && n > 0 && start > 0 && l.src[start-1] != ' ' && l.src[start-1] != '\t' {
+		switch prev := &l.toks[n-1]; prev.Kind {
+		case token.NUMBER, token.COLOR, token.IDENT:
+			for l.pos++; l.pos < len(l.src) && (unicode.IsDigit(l.src[l.pos]) || l.src[l.pos] == '/'); l.pos++ {
+			}
+			prev.Kind = token.IDENT
+			prev.Text += string(l.src[start:l.pos])
+			return
+		}
+	}
+	l.pos += 2
+	l.toks = append(l.toks, token.Token{Kind: token.IDENT, Text: string(l.src[start+1 : l.pos]), Line: l.line, Col: start + 1})
+}
 
 // scanCode emits a code literal as one token. Its text, body included, is
 // parsed by the parser.

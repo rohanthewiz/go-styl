@@ -14,7 +14,12 @@ func combineSelectors(parents, selfs []string, pretty bool) []string {
 			if strings.Contains(s, "&") {
 				// Stylus drops a selector that is only `&`; keep it when that
 				// would leave the group empty, so the rule still prints.
-				if r := strings.TrimSpace(strings.ReplaceAll(s, "&", "")); r != "" {
+				// The combinator of `& > .a` goes with it.
+				r := strings.TrimSpace(strings.ReplaceAll(s, "&", ""))
+				if s[0] == '&' {
+					r = strings.TrimLeft(r, ">+~ ")
+				}
+				if r != "" {
 					out = append(out, r)
 				}
 				continue

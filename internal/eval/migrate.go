@@ -348,6 +348,12 @@ func (m *migrator) execInner(stmt ast.Stmt, mc *mctx) error {
 	case *ast.Comment:
 		m.comment(s, mc)
 		return nil
+	case *ast.CSSLiteral:
+		if mc.ec.rule != nil {
+			return m.ev.execStmtInner(stmt, mc.ec) // for its error
+		}
+		mc.node.kids = append(mc.node.kids, &mnode{kind: mRaw, head: s.Text})
+		return nil
 	case *ast.BlockSlot:
 		// The passed block is walked in place, so its rules nest in the
 		// slot's output node like the mixin body around it.
@@ -843,12 +849,16 @@ func (m *migrator) ruleSet(rs *ast.RuleSet, mc *mctx) error {
 		if err != nil {
 			return err
 		}
+		r = unescapeSelector(r)
 		if ec.prefix != "" {
 			r = prefixClasses(r, ec.prefix)
 		}
 		selfs[i] = r
 	}
-	combined := combineSelectors(ec.parents, selfs, true)
+	combined, err := nestSelectors(ec.stack, ec.parents, selfs, true)
+	if err != nil {
+		return err
+	}
 	if len(combined) > maxSelectors {
 		return fmt.Errorf("combined selector count exceeds %d — runaway selector nesting?", maxSelectors)
 	}
@@ -928,6 +938,7 @@ func (m *migrator) flush(root *mnode) {
 //	.a &, & + & → as is    & means the parent in both languages
 //	&__el      → false     & concatenation has no CSS form
 //	$ph        → false     placeholders are resolved at the root
+//	../ .x     → false     so are the other references (selref.go)
 //
 // Any parent with a pseudo-element also gives false: CSS & is :is(parent),
 // and :is() cannot contain pseudo-elements.
@@ -940,7 +951,7 @@ func relativize(selfs, parents []string) ([]string, bool) {
 	out := make([]string, len(selfs))
 	for i, s := range selfs {
 		switch {
-		case s == "":
+		case s == "" || hasSelectorRef(s):
 			return nil, false
 		case strings.HasPrefix(s, "$"):
 			return nil, false

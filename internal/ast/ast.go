@@ -181,6 +181,12 @@ type AtRule struct {
 	Line, Col int // 1-based source position
 }
 
+// CSSLiteral is `@css { … }`: CSS copied to the output as written.
+type CSSLiteral struct {
+	Text      string
+	Line, Col int // 1-based source position
+}
+
 // BlockSlot is `{expr}` on a line of its own: the block X evaluates to runs at
 // that spot, so its declarations and rules land there. In a mixin body
 // `{block}` is the indented block the mixin was called with (`+m(args)`
@@ -242,6 +248,8 @@ func Pos(s Stmt) (line, col int) {
 		return n.Line, n.Col
 	case *BlockSlot:
 		return n.Line, n.Col
+	case *CSSLiteral:
+		return n.Line, n.Col
 	case *Comment:
 		return n.Line, n.Col
 	}
@@ -263,6 +271,7 @@ func (*Extend) stmtNode()       {}
 func (*Import) stmtNode()       {}
 func (*AtRule) stmtNode()       {}
 func (*BlockSlot) stmtNode()    {}
+func (*CSSLiteral) stmtNode()   {}
 func (*Comment) stmtNode()      {}
 
 // --- Expressions ---
@@ -348,6 +357,10 @@ type Member struct {
 	Name string
 }
 
+// AssignExpr is an assignment inside an expression, `padding pad = 5px`: it
+// binds the variable and is the value assigned.
+type AssignExpr struct{ *Assignment }
+
 // FuncLit is an anonymous function, `@(a, b) { … }`. Evaluating it captures the
 // scope it is written in, as a definition does.
 type FuncLit struct{ Def *FuncDef }
@@ -376,19 +389,20 @@ type Object struct {
 	Pairs []ObjectPair
 }
 
-func (*NumberLit) exprNode() {}
-func (*ColorLit) exprNode()  {}
-func (*StringLit) exprNode() {}
-func (*Ident) exprNode()     {}
-func (*PropRef) exprNode()   {}
-func (*Unary) exprNode()     {}
-func (*Binary) exprNode()    {}
-func (*Ternary) exprNode()   {}
-func (*Call) exprNode()      {}
-func (*List) exprNode()      {}
-func (*Index) exprNode()     {}
-func (*Member) exprNode()    {}
-func (*Object) exprNode()    {}
-func (*FuncLit) exprNode()   {}
-func (*BlockLit) exprNode()  {}
-func (*Const) exprNode()     {}
+func (*NumberLit) exprNode()  {}
+func (*ColorLit) exprNode()   {}
+func (*StringLit) exprNode()  {}
+func (*Ident) exprNode()      {}
+func (*PropRef) exprNode()    {}
+func (*Unary) exprNode()      {}
+func (*Binary) exprNode()     {}
+func (*Ternary) exprNode()    {}
+func (*Call) exprNode()       {}
+func (*List) exprNode()       {}
+func (*Index) exprNode()      {}
+func (*Member) exprNode()     {}
+func (*Object) exprNode()     {}
+func (*AssignExpr) exprNode() {}
+func (*FuncLit) exprNode()    {}
+func (*BlockLit) exprNode()   {}
+func (*Const) exprNode()      {}

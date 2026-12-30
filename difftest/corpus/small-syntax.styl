@@ -1,0 +1,50 @@
+// Hacks, escapes, joined lines, empty blocks, list items, references.
+sizes = 1px 2px \
+        3px
+none = ()
+sizes[1] = 5px
+sizes[4] = 9px
+
+add(a,
+    b = 10)
+  a + b
+
+.a
+  *zoom 1
+  _height: 1px
+  font 14px \+ 1.2
+  transition:
+    opacity 1s,
+    color 2s
+  padding sizes[1] sizes[4]
+  count length(sizes) length(none)
+  margin foo(
+    1,
+    2
+    , 3
+  )
+  width w = add(1)
+  height w
+
+.b{color:red;top:0}
+.c {}
+.d { .e { left: 0 } }
+
+if none {
+} else {
+  .f { right: 0 }
+}
+
+.g, .h
+  .i
+    left 0
+    ../ .j
+      left 1px
+    ~/ .k
+      left 2px
+    / .l
+      left 3px
+    ^[0]:hover &
+      left 4px
+    ^[0..1] .m
+      left 5px

@@ -99,8 +99,12 @@ func isCodeBrace(runes []rune, open int) bool {
 		}
 		return false
 	}
-	const word = "@block"
-	return i+1 >= len(word) && string(runes[i+1-len(word):i+1]) == word
+	for _, word := range []string{"@block", "@css"} {
+		if i+1 >= len(word) && string(runes[i+1-len(word):i+1]) == word {
+			return true
+		}
+	}
+	return false
 }
 
 // parseCode parses a CODE token into a function or block literal. line is the

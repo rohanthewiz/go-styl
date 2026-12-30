@@ -2,6 +2,7 @@ package eval
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/rohanthewiz/go-styl/internal/ast"
 	"github.com/rohanthewiz/go-styl/internal/token"
@@ -53,40 +54,103 @@ func (ev *evaluator) evalMember(m *ast.Member, scope *Scope) (value.Value, error
 //	theme.colors.bg = #fff
 //	└──── container ┘ └ key
 //
-// Subscript assignment into a list (`r[1] = x`) is not supported; lists are
-// immutable values in go-styl.
+// A list item is set the same way (`sizes[1] = 5px`, `sizes[0..2] = 0`). Lists
+// are values in go-styl, so that makes a new list and stores it where the old
+// one came from: a variable, or a key or item of its own container.
 func (ev *evaluator) evalMemberAssign(s *ast.MemberAssign, scope *Scope) error {
-	var containerExpr ast.Expr
-	var key string
-	switch t := s.Target.(type) {
+	return ev.assignTo(s.Target, scope, func(old value.Value, exists bool) (value.Value, error) {
+		if s.Op == token.ASSIGNQ && exists {
+			return old, nil // ?= only stores when the key is absent
+		}
+		return ev.evalExpr(s.Value, scope)
+	})
+}
+
+// assignTo replaces what target refers to with the value that set returns. set
+// gets the current value and whether there is one.
+func (ev *evaluator) assignTo(target ast.Expr, scope *Scope, set func(old value.Value, exists bool) (value.Value, error)) error {
+	var container ast.Expr
+	var index value.Value
+	switch t := target.(type) {
+	case *ast.Ident:
+		owner := scope.Owner(t.Name)
+		if owner == nil {
+			return fmt.Errorf("cannot assign into %q: it is not defined", t.Name)
+		}
+		old, _ := owner.Get(t.Name)
+		v, err := set(old, true)
+		if err != nil {
+			return err
+		}
+		owner.Set(t.Name, ev.wrapVar(t.Name, owner, v))
+		return nil
 	case *ast.Member:
-		containerExpr, key = t.X, t.Name
+		container, index = t.X, &value.Str{Val: t.Name}
 	case *ast.Index:
 		k, err := ev.evalExpr(t.Index, scope)
 		if err != nil {
 			return err
 		}
-		containerExpr, key = t.X, value.KeyString(k)
+		container, index = t.X, value.Deref(k)
 	default:
 		return fmt.Errorf("invalid assignment target")
 	}
-	cv, err := ev.evalExpr(containerExpr, scope)
+
+	cv, err := ev.evalExpr(container, scope)
 	if err != nil {
 		return err
 	}
-	h, ok := value.Deref(cv).(*value.Hash)
-	if !ok {
-		return fmt.Errorf("cannot set key %q on %s %q: only object keys can be assigned", key, cv.TypeName(), cv.CSS(true))
+	if h, ok := value.Deref(cv).(*value.Hash); ok {
+		key := value.KeyString(index)
+		old, exists := h.Get(key)
+		v, err := set(old, exists)
+		if err != nil {
+			return err
+		}
+		h.Set(key, v)
+		return nil
 	}
-	if s.Op == token.ASSIGNQ && h.Has(key) {
-		return nil // ?= only stores when the key is absent
-	}
-	v, err := ev.evalExpr(s.Value, scope)
+
+	at, err := itemIndexes(index)
 	if err != nil {
-		return err
+		return fmt.Errorf("cannot set key %q on %s %q: only object keys can be assigned", value.KeyString(index), cv.TypeName(), cv.CSS(true))
 	}
-	h.Set(key, v)
-	return nil
+	return ev.assignTo(container, scope, func(old value.Value, _ bool) (value.Value, error) {
+		items, comma := listParts(value.Deref(old))
+		items = slices.Clone(items)
+		for _, i := range at {
+			if i < 0 {
+				i += len(items)
+			}
+			if i < 0 || i >= maxRangeLen {
+				return nil, fmt.Errorf("list index %d is out of range", i)
+			}
+			for len(items) <= i {
+				items = append(items, value.Null{}) // the gap up to the index
+			}
+			v, err := set(items[i], items[i] != value.Null{})
+			if err != nil {
+				return nil, err
+			}
+			items[i] = v
+		}
+		return ev.checkValue(&value.List{Items: items, Comma: comma}, nil)
+	})
+}
+
+// itemIndexes reads a subscript as list positions: a number, or a list or range
+// of them.
+func itemIndexes(v value.Value) ([]int, error) {
+	items, _ := listParts(v)
+	out := make([]int, len(items))
+	for i, it := range items {
+		n, ok := value.Deref(it).(*value.Number)
+		if !ok {
+			return nil, fmt.Errorf("list index must be a number, got %s", it.TypeName())
+		}
+		out[i] = int(n.Num)
+	}
+	return out, nil
 }
 
 // evalForHash runs `for key in obj` / `for key, val in obj`: the first

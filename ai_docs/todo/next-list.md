@@ -29,7 +29,7 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-072
+**Next ID:** N-073
 
 ## Open
 
@@ -37,12 +37,6 @@ N-053 to N-065 come from running go-styl over the test suite that ships with
 Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
-
-- **N-063** · raised `2026-1230-0223-go-styl-word-operators` · value low
-  Smaller syntax gaps. Errors: `*zoom 1` hacks, `\` escapes and line
-  continuations, `()` as an empty list, `l[1] = 9`. Silent: a UTF-8 BOM ends
-  up in the first selector, `@css { … }` prints as an at-rule, and the
-  relative selectors `../`, `~/`, `/` and `^[0]` print as written.
 
 - **N-064** · raised `2026-1230-0223-go-styl-word-operators` · value low
   Comments are never written to the CSS. Stylus keeps `/* … */` in expanded
@@ -81,6 +75,15 @@ to different CSS. Every example below was checked against the reference.
   `!important` as an argument (`push(arguments, !important)`) reads as
   `not important`.
 
+- **N-072** · raised `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax` · value low
+  The rest of the upstream suite. The cases still in
+  `difftest/upstream_known_diffs.txt` without a hand-written note mostly need
+  one small thing each: a rule or `@font-face` nested in `@page`, `@supports`
+  or an unknown at-rule, a one-line `f(n){ n > 100 }`, `{expr}` standing
+  alone in a selector in brace syntax, comments between a header and its
+  body, `@extend` of an attribute selector with an escaped comma. Differences
+  that are meant to stay should get a note, so the score can be read.
+
 ## Roadmap
 
 Wanted, but deferred on purpose.
@@ -112,6 +115,23 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-063** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax`
+  All of the listed gaps, checked against the reference:
+  - `*zoom 1`; `\` escapes in values (`\,` `\(`), with `\9` kept on its value;
+    `()`; `l[1] = 9`, also for ranges, past the end, and a list in an object
+    (`assignTo` in `internal/eval/objects.go`); a UTF-8 BOM.
+  - Joined lines (`continues` in `parser.go`): a trailing `\`, `(` or `prop:`,
+    and a line starting with `,` or `)`. `styl fmt` keeps their offsets.
+  - `@css { … }` is copied to the output; inside a selector it is an error.
+  - `../`, `~/`, `/`, `^[n]` and `^[a..b]` (`internal/eval/selref.go`), also in
+    `selector()`. A rule that uses one isn't reached through an `@extend` of a
+    rule around it.
+  - Also fixed, not on the list: `.a{color:red}` with no space before the
+    brace was an error, and so were empty blocks (`.a {}`); an assignment
+    inside a value (`padding pad = 5px`) works.
+  - `syntax_test.go`, `difftest/corpus/small-syntax.styl`. Upstream suite
+    188 → 209. The rest of the suite is N-072.
 
 - **N-062** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax`
   Block values: `foo = @block { … }`, `foo = @block` or `foo =` over an indented

@@ -11,7 +11,9 @@ A pure-Go compiler for the [Stylus](https://stylus-lang.com/) (`.styl`) CSS prep
 Under active development -- consider this Alpha. The compiler currently supports:
 
 - Both the **indentation syntax** and the CSS-like **brace/semicolon syntax**
-- Indentation-based nesting with `&` parent references and pseudo-class attachment
+- Indentation-based nesting with `&` parent references and pseudo-class
+  attachment, and references to the other levels: `../`, `~/`, `/`, `^[n]` and
+  `^[a..b]`
 - Compile-time **variables** (inlined, with lexical scoping) and `?=` conditional
   assignment. A name may contain `$` (`$size = 10px`), which is part of the name
 - Unit-aware **arithmetic** (`+ - * / %`) and comparisons: `1s + 500ms` is
@@ -28,7 +30,9 @@ Under active development -- consider this Alpha. The compiler currently supports
   not their spelling: `"a" == 'a'`, `5 == 5px`, `10mm == 1cm` and
   `white == #fff` are all true
 - Comma and space **value lists**, with indexing (`list[0]`, `list[-1]`,
-  `list[0..1]`)
+  `list[0..1]`), item assignment (`list[1] = 5px`) and `()` for an empty one
+- Statements continued over lines: after a comma, `(`, a trailing `\` or a
+  `prop:` with its value below
 - **Control flow**: `if` / `else if` / `else` / `unless`, and `for … in` loops,
   as blocks or after a one-line statement (`color red if dark`,
   `return a unless b`, `m(i) for i in 1..3`)
@@ -979,6 +983,9 @@ CSS, go-styl chooses differently on purpose:
 - **A `;` inside parentheses is kept** in both syntaxes
   (`url(data:image/png;base64,…)`); Stylus fails to parse an unquoted data
   URI.
+- **Backslashes in selectors survive.** `.w-1\/2` keeps its backslash, which the
+  browser needs; Stylus drops it, so its sheets write `.w-1\\/2`, and that gives
+  the same selector here. `width 100px\9` keeps the `\9` too.
 - **A named argument must have a parameter.** `pad(tpo: 1px)` is an error;
   Stylus ignores it. For a function go-styl doesn't know, the name is kept in the
   CSS.
@@ -1020,8 +1027,8 @@ CSS, go-styl chooses differently on purpose:
   extra parentheses (`'@media (screen and (max-width: (100px)))'`).
   **`selector-exists()`** only sees rules compiled before the call (0.64
   crashes on nested rules).
-- **Lists stay values.** `push(l, x)` (and `pop`/`shift`/`unshift`) rebind the
-  variable `l`, as in Stylus, but `push` returns the new list rather than its
+- **Lists stay values.** `push(l, x)` (and `pop`/`shift`/`unshift`) and
+  `l[0] = x` rebind the variable `l`, as in Stylus, but `push` returns the new list rather than its
   length, and after `b = a`, `push(b, x)` changes only `b` (Stylus mutates
   the one list both names share). Objects, by contrast, are shared by
   reference exactly as in Stylus.

@@ -133,7 +133,7 @@ func looksLikeSelectorLine(text string) bool {
 		return false
 	}
 	switch c := text[0]; c {
-	case '&', '>', '~', '[', ':':
+	case '&', '>', '~', '[', ':', '/', '^':
 		return true
 	case '.', '#':
 		// `.5` or `#` + digit are not selectors in statement position.

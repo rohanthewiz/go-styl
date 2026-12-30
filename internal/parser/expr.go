@@ -19,7 +19,7 @@ import (
 //	             | "not" binary                       // negates all of it
 //	unary      := ("-" | "!" | "+") unary | primary
 //	primary    := operand ("[" value "]" | "." IDENT)*   // subscripts, members
-//	operand    := NUMBER | COLOR | STRING | "@" name | IDENT ["(" args ")"] | "(" value ")"
+//	operand    := NUMBER | COLOR | STRING | "@" name | IDENT assignOp value | IDENT ["(" args ")"] | "(" value ")"
 //	            | "@(" params ")" "{" … "}" | "@block" "{" … "}"   // code literals
 //	            | "{" [pair ((","|";") pair)*] "}"      // object literal
 //	pair       := (IDENT | STRING) ":" spaceList
@@ -385,6 +385,16 @@ func (p *exprParser) parseOperand() (ast.Expr, error) {
 			}
 			return &ast.Call{Name: t.Text, Args: args, Names: names}, nil
 		}
+		// `padding pad = 5px`: the assignment takes the rest of the list.
+		if op := p.cur(); isAssignOp(op.Kind) {
+			p.next()
+			val, err := p.parseValue()
+			if err != nil {
+				return nil, err
+			}
+			kind, val := expandAssign(op, &ast.Ident{Name: t.Text}, val)
+			return &ast.AssignExpr{Assignment: &ast.Assignment{Name: t.Text, Op: kind, Value: val, Line: p.line}}, nil
+		}
 		return &ast.Ident{Name: t.Text}, nil
 	case token.AMP:
 		p.next()
@@ -399,6 +409,10 @@ func (p *exprParser) parseOperand() (ast.Expr, error) {
 		return p.parseObject()
 	case token.LPAREN:
 		p.next()
+		if p.cur().Kind == token.RPAREN { // `()`: an empty list
+			p.next()
+			return &ast.List{}, nil
+		}
 		p.depth++
 		e, err := p.parseValue()
 		p.depth--

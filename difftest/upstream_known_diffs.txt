@@ -8,7 +8,6 @@
 # rewrite; any other note was written by hand and is kept.
 difftest/upstream/cases/arithmetic.color.styl go-error 2:1: hsl() expects 3 argument(s), got 1
 difftest/upstream/cases/arithmetic.unary.styl go-error 4:3: unexpected character "~"
-difftest/upstream/cases/atblock.styl go-error 73:1: unexpected ")" in expression
 difftest/upstream/cases/atrules.styl go-error 17:5: property "color" must appear inside a selector
 difftest/upstream/cases/atscope.styl diff
 difftest/upstream/cases/bifs.add-property.styl diff
@@ -26,22 +25,20 @@ difftest/upstream/cases/bifs.floats.styl diff
 difftest/upstream/cases/bifs.hsla.styl go-error 5:3: hsla() expects 4 argument(s), got 1
 difftest/upstream/cases/bifs.image-size.styl diff
 difftest/upstream/cases/bifs.join.styl go-error 7:3: join() expects at least 2 arguments, got 1
-difftest/upstream/cases/bifs.last.styl go-error 6:3: unexpected ")" in expression
 difftest/upstream/cases/bifs.length.styl go-error 11:3: length() expects 1 argument(s), got 0
 difftest/upstream/cases/bifs.lighten.styl diff
 difftest/upstream/cases/bifs.luminosity.styl diff
 difftest/upstream/cases/bifs.match.styl go-error 12:1: "if false" requires an indented block
 difftest/upstream/cases/bifs.math.styl go-error 10:3: ceil() expects 1 argument(s), got 2
 difftest/upstream/cases/bifs.mix.styl go-error 7:3: mix() argument 1 must be a color, got list
-difftest/upstream/cases/bifs.pop.styl go-error 20:1: unexpected ")" in expression
 difftest/upstream/cases/bifs.prefix-classes.styl diff
-difftest/upstream/cases/bifs.push.styl go-error 17:3: unexpected "=" in expression
+difftest/upstream/cases/bifs.push.styl diff
 difftest/upstream/cases/bifs.remove.styl diff
 difftest/upstream/cases/bifs.rgba.styl diff
 difftest/upstream/cases/bifs.s.styl go-error 11:3: hsl() expects 3 argument(s), got 1
 difftest/upstream/cases/bifs.saturate-desaturate.styl diff
 difftest/upstream/cases/bifs.selector.exitsts.styl go-error 6:3: selector-exists() expects a string, got list
-difftest/upstream/cases/bifs.selector.styl go-error 88:5: cannot set key "0" on string "''": only object keys can be assigned
+difftest/upstream/cases/bifs.selector.styl go-error 102:2: selector() expects a string, got ident
 difftest/upstream/cases/bifs.shade.styl diff
 difftest/upstream/cases/bifs.slice.styl diff
 difftest/upstream/cases/bifs.split.styl diff
@@ -54,29 +51,21 @@ difftest/upstream/cases/coercion.styl deliberate: joining a word and a number (b
 difftest/upstream/cases/colors.styl diff
 difftest/upstream/cases/comments.styl diff
 difftest/upstream/cases/compress.comments.styl diff
-difftest/upstream/cases/control.blueprint.ie.styl go-error 21:19: expected a property declaration, got "*white-space:normal"
 difftest/upstream/cases/control.blueprint.screen.styl diff
-difftest/upstream/cases/control.boilerplate.styl go-error 69:36: expected a property declaration, got "*font-size:small"
+difftest/upstream/cases/control.boilerplate.styl diff
 difftest/upstream/cases/css.functions.single-line.styl go-error 2:1: property "large" must appear inside a selector
 difftest/upstream/cases/css.keyframes.styl diff
-difftest/upstream/cases/css.selector.interpolation.styl go-error 48:12: expected a property declaration, got ": bar"
-difftest/upstream/cases/css.whitespace.styl go-error 35:1: undefined mixin "body{padding: 5px;}"
-difftest/upstream/cases/eol-escape.styl go-error 3:8: unexpected character "\\"
-difftest/upstream/cases/escape.styl go-error 3:3: unexpected character "\\"
+difftest/upstream/cases/css.selector.interpolation.styl go-error 33:2: undefined mixin "foo"
+difftest/upstream/cases/eol-escape.styl diff
 difftest/upstream/cases/extend.multiple-selectors.styl go-error 33:3: cannot @extend ".d[data-prop*=',']": no rule has that selector (add !optional if it may be missing)
 difftest/upstream/cases/fontface.styl diff
 difftest/upstream/cases/for.styl deliberate: several arguments that each have several parts keep their commas in a rest parameter (shadow(0 1px red, 0 0 blue))
 difftest/upstream/cases/function.arguments.styl diff
-difftest/upstream/cases/functions.call.mixin.styl go-error 46:1: unexpected ")" in expression
 difftest/upstream/cases/functions.call.styl diff
 difftest/upstream/cases/functions.call.to-string.styl diff
-difftest/upstream/cases/functions.multi-line.styl go-error 4:1: expected a property declaration, got ", y = 10"
-difftest/upstream/cases/functions.multiple-calls.styl go-error 18:3: unexpected "=" in expression
 difftest/upstream/cases/functions.property.styl diff
 difftest/upstream/cases/functions.url.styl diff
-difftest/upstream/cases/hack.star.styl go-error 1:19: expected a property declaration, got "*white-space:normal"
-difftest/upstream/cases/if.else.styl go-error 37:3: "if foo" requires an indented block
-difftest/upstream/cases/if.postfix.styl go-error 88:3: unexpected ")" in expression
+difftest/upstream/cases/if.postfix.styl diff
 difftest/upstream/cases/import.basic.styl diff
 difftest/upstream/cases/import.clone.styl go-error 2:3: @import "name": file not found
 difftest/upstream/cases/import.comments.styl diff
@@ -90,70 +79,60 @@ difftest/upstream/cases/introspection.styl go-error 6:5: property "got" must app
 difftest/upstream/cases/keyframes.fabrication.defaults.styl diff
 difftest/upstream/cases/keyframes.fabrication.styl diff
 difftest/upstream/cases/keyframes.newlines.styl diff
-difftest/upstream/cases/keyframes.styl go-error 14:3: undefined mixin "to"
+difftest/upstream/cases/keyframes.styl go-error 47:9: property "left" must appear inside a selector
 difftest/upstream/cases/kwargs.styl diff
 difftest/upstream/cases/literal.color.styl go-error 2:3: invalid hex color "#e"
-difftest/upstream/cases/literal.styl diff
 difftest/upstream/cases/media.complex.styl go-error 47:3: unexpected character "."
-difftest/upstream/cases/media.styl go-error 22:3: "if false" requires an indented block
 difftest/upstream/cases/mixins.complex.styl diff
-difftest/upstream/cases/mixins.nested.selectors.styl go-error 18:5: unexpected "=" in expression
 difftest/upstream/cases/mixins.reset.styl diff
 difftest/upstream/cases/mixins.return.styl diff
 difftest/upstream/cases/moz-document-import.styl diff
 difftest/upstream/cases/moz-document.styl diff
-difftest/upstream/cases/multiline.styl go-error 19:27: expected a property declaration, got ", 20%"
 difftest/upstream/cases/object.complex.styl go-error 81:3: unexpected "=" in expression
-difftest/upstream/cases/object.mixin.styl go-error 96:1: unexpected character "\\"
-difftest/upstream/cases/object.styl go-error 26:11: expected a property declaration, got ": value"
-difftest/upstream/cases/operator.range.styl go-error 24:3: cannot set key "-1 -2" on list "1 2 3 4 5": only object keys can be assigned
-difftest/upstream/cases/operators.assignment.root.styl go-error 4:1: unexpected "=" in expression
+difftest/upstream/cases/object.styl go-error 18:3: property "str": an object is not a CSS value (read a key with obj.key or obj[key])
+difftest/upstream/cases/operator.range.styl diff
+difftest/upstream/cases/operators.assignment.root.styl diff
 difftest/upstream/cases/operators.complex.styl go-error 3:3: property "foo" must appear inside a selector
-difftest/upstream/cases/operators.equality.styl go-error 36:3: unexpected ")" in expression
 difftest/upstream/cases/operators.in.styl diff
 difftest/upstream/cases/operators.precedence.styl diff
 difftest/upstream/cases/operators.styl diff
-difftest/upstream/cases/operators.subscript.assign.styl go-error 2:1: cannot set key "0" on list "1 2": only object keys can be assigned
-difftest/upstream/cases/operators.subscript.range.styl go-error 13:3: unexpected ")" in expression
-difftest/upstream/cases/operators.subscript.styl go-error 2:3: unexpected ")" in expression
+difftest/upstream/cases/operators.subscript.assign.styl diff
+difftest/upstream/cases/operators.subscript.range.styl go-error 13:3: unexpected "]" in expression
+difftest/upstream/cases/operators.subscript.styl go-error 4:3: list index must be a number, got string
 difftest/upstream/cases/operators.unary.styl go-error 8:3: cannot apply "-" to ident and unit
 difftest/upstream/cases/page.styl go-error 23:17: property "content" must appear inside a selector
 difftest/upstream/cases/parent.complex.styl diff
 difftest/upstream/cases/parent.styl diff
-difftest/upstream/cases/parse.styl go-error 8:1: undefined mixin "body{}"
-difftest/upstream/cases/properties.styl go-error 22:3: expected a property declaration, got ")"
+difftest/upstream/cases/parse.styl go-error 75:1: undefined mixin "body"
+difftest/upstream/cases/properties.styl diff
 difftest/upstream/cases/property-access.siblings.styl diff
-difftest/upstream/cases/regression.1182.styl go-error 8:5: unexpected "=" in expression
 difftest/upstream/cases/regression.1206.styl go-error 2:3: invalid hex color "#000FFFA"
-difftest/upstream/cases/regression.1214.styl go-error 2:3: unexpected ")" in expression
-difftest/upstream/cases/regression.1277.styl go-error 16:7: unexpected ")" in expression
+difftest/upstream/cases/regression.1277.styl diff
 difftest/upstream/cases/regression.142.styl go-error 11:3: expected a property declaration, got ":nth-child(2)"
 difftest/upstream/cases/regression.156.styl go-error 2:3: undefined mixin "mixin" (did you mean "min"?)
 difftest/upstream/cases/regression.1572.styl diff
-difftest/upstream/cases/regression.1623.styl go-error 41:17: expected a property declaration, got "*width: calcColumnWidth(i, grid-old-ie-delta)"
+difftest/upstream/cases/regression.1623.styl go-error 18:5: floor() expects 1 argument(s), got 2
 difftest/upstream/cases/regression.248.compressed.styl diff
 difftest/upstream/cases/regression.252.styl diff
 difftest/upstream/cases/regression.267.styl diff
 difftest/upstream/cases/regression.270.styl diff
 difftest/upstream/cases/regression.388.styl diff
 difftest/upstream/cases/regression.432.styl diff
-difftest/upstream/cases/regression.440.styl go-error 5:16: expected a property declaration, got ": raz"
+difftest/upstream/cases/regression.440.styl diff
 difftest/upstream/cases/regression.472.styl diff
 difftest/upstream/cases/regression.480.styl go-error 10:3: cannot apply "*" to list and unit
 difftest/upstream/cases/regression.503.styl diff
 difftest/upstream/cases/regression.504.styl diff
-difftest/upstream/cases/regression.839.styl go-error 4:5: unexpected end of expression
 difftest/upstream/cases/require.glob.styl diff
 difftest/upstream/cases/require.literal.styl diff
-difftest/upstream/cases/selector.interpolation.styl go-error 1:15: expected a property declaration, got ":last-child"
-difftest/upstream/cases/selector.reference.styl go-error 36:3: cannot @extend "$fshhh": no rule has that selector (add !optional if it may be missing)
+difftest/upstream/cases/selector.interpolation.styl go-error 22:3: invalid parameter
+difftest/upstream/cases/selector.reference.styl diff
 difftest/upstream/cases/selectors.complex.styl go-error 2:3: unexpected character "."
 difftest/upstream/cases/selectors.nested.styl go-error 42:3: unexpected character "."
 difftest/upstream/cases/selectors.pseudo.elements.styl diff
 difftest/upstream/cases/selectors.pseudo.styl diff
-difftest/upstream/cases/supports.styl go-error 63:3: undefined mixin "body"
+difftest/upstream/cases/supports.styl diff
 difftest/upstream/cases/unicode-range.styl go-error 5:3: unexpected "?" in expression
-difftest/upstream/cases/utf8.bom.styl diff
 difftest/upstream/cases/vargs.call.styl diff
 difftest/upstream/cases/vargs.styl diff
-difftest/upstream/cases/variables.styl go-error 40:3: unexpected "=" in expression
+difftest/upstream/cases/variables.styl go-error 67:5: cannot apply "-" to ident and unit

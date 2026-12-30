@@ -72,6 +72,9 @@ func ParseWithComments(src string) (*ast.Stylesheet, error) {
 }
 
 func parse(src string, withComments bool) (*ast.Stylesheet, error) {
+	// A byte order mark isn't part of the first selector.
+	src = strings.TrimPrefix(src, "\ufeff")
+
 	// Comments are positioned against the source as written. The two
 	// rewrites below keep every statement on its source line (except the
 	// statements of a one-line brace block), so those positions still
@@ -138,7 +141,12 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 	// This covers multi-line selector groups and multi-line value lists
 	// (`transition opacity 1s,` / `transform 2s`) in both syntaxes, since
 	// bracesToIndent leaves each group line as its own output line.
+	//
+	// So do an opening parenthesis, a backslash (which is dropped) and the
+	// colon of `prop:` with its value on the next line. A line that starts with
+	// a comma or a closing parenthesis continues the one before it.
 	var cont *line
+	var last *line // the line most recently added or continued
 
 	for i, raw := range strings.Split(cleaned, "\n") {
 		indent, content := splitIndent(raw)
@@ -146,10 +154,13 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 			continue // blank or comment-only line
 		}
 
-		if cont != nil {
-			cont.text += " " + content
+		if cont == nil && last != nil && startsContinued(content) {
+			cont = last
+		}
+		if cont != nil && !(isOpenProperty(cont.text) && len(pos) == 0 && indent <= cont.indent) {
+			cont.text = joinLines(cont.text, content)
 			att.continued(cont, i+1)
-			if !strings.HasSuffix(content, ",") {
+			if !continues(content) {
 				cont = nil
 			}
 			continue
@@ -163,7 +174,8 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 			ln.srcLine, ln.srcCol = pos[i].line, pos[i].col
 		}
 		att.place(ln, stack)
-		if strings.HasSuffix(content, ",") {
+		last, cont = ln, nil
+		if continues(content) {
 			cont = ln
 		}
 
@@ -178,6 +190,44 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 
 	att.finish(root, stack)
 	return root, nil
+}
+
+// continues reports whether a line of code goes on in the next one.
+func continues(text string) bool {
+	switch {
+	case strings.HasSuffix(text, ","), strings.HasSuffix(text, "("):
+		return true
+	case strings.HasSuffix(text, `\`):
+		return !strings.HasSuffix(text, `\\`)
+	}
+	return isOpenProperty(text)
+}
+
+// startsContinued reports whether a line of code belongs to the one before it.
+func startsContinued(text string) bool {
+	return strings.HasPrefix(text, ",") || strings.HasPrefix(text, ")")
+}
+
+// isOpenProperty reports whether text is `prop:` and nothing else, the first
+// line of a declaration whose value is indented below it:
+//
+//	transition:
+//	  opacity 1s,
+//	  color 2s
+func isOpenProperty(text string) bool {
+	name, ok := strings.CutSuffix(text, ":")
+	return ok && isPlainWord(strings.TrimLeft(name, "*"))
+}
+
+// joinLines appends a continuation line's code to the line before it.
+func joinLines(a, b string) string {
+	if strings.HasSuffix(a, `\`) {
+		a = strings.TrimRight(a[:len(a)-1], " \t")
+	}
+	if strings.HasSuffix(a, "(") || strings.HasPrefix(b, ")") {
+		return a + b
+	}
+	return a + " " + b
 }
 
 // srcPos is a 1-based source position; the zero value means unknown.
@@ -316,6 +366,11 @@ func parseLine(ln *line) (ast.Stmt, error) {
 		return parsePostfix(ln, head, mods)
 	}
 
+	// @css { … }: CSS to copy as written.
+	if css, ok := cssLiteral(text); ok {
+		return &ast.CSSLiteral{Text: css, Line: ln.srcLine, Col: ln.srcCol}, nil
+	}
+
 	// @extend / @extends <selector-or-$placeholder>, …
 	for _, kw := range []string{"@extend", "@extends"} {
 		if !wordPrefix(text, kw) {
@@ -383,6 +438,23 @@ func parseLine(ln *line) (ast.Stmt, error) {
 			return nil, err
 		}
 		return &ast.Return{Value: val, Line: ln.srcLine, Col: ln.srcCol}, nil
+	}
+
+	// `*zoom 1`: a property with the old hack that hides it from every browser
+	// but Internet Explorer 7. The star touches the name, unlike the universal
+	// selector's.
+	if len(text) > 1 && text[0] == '*' && isIdentByte(text[1]) {
+		bare := *ln
+		bare.text, bare.srcCol = text[1:], ln.srcCol+1
+		stmt, err := parseLine(&bare)
+		if err != nil {
+			return nil, err
+		}
+		if d, ok := stmt.(*ast.Declaration); ok {
+			d.Property, d.Col = "*"+d.Property, ln.srcCol
+			return d, nil
+		}
+		return nil, diag.Errorf(ln.srcLine, ln.srcCol, "expected a property declaration, got %q", text)
 	}
 
 	toks, err := lexLine(text, ln.srcLine)
@@ -490,6 +562,35 @@ func parseLine(ln *line) (ast.Stmt, error) {
 		decl.ValueLine, decl.ValueCol = ln.srcLine, ln.srcCol+valToks[0].Col-1
 	}
 	return decl, nil
+}
+
+// cssLiteral returns the CSS in a line that is `@css { … }`, without the
+// indentation its lines share.
+func cssLiteral(text string) (string, bool) {
+	if !strings.HasPrefix(text, "@css") {
+		return "", false
+	}
+	runes := []rune(text)
+	open, end := lexer.CodeLiteral(runes, 0)
+	if open < 0 || end != len(runes)-1 {
+		return "", false
+	}
+	lines := strings.Split(string(runes[open+1:end]), string(lexer.CodeNewline))
+	shared := -1
+	for _, l := range lines {
+		if body := strings.TrimLeft(l, " \t"); body != "" && l != lines[0] {
+			if n := len(l) - len(body); shared < 0 || n < shared {
+				shared = n
+			}
+		}
+	}
+	for i, l := range lines {
+		if i > 0 && shared > 0 && len(l) >= shared {
+			l = l[shared:]
+		}
+		lines[i] = strings.TrimRight(l, " \t\r")
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n")), true
 }
 
 // blockSlotExpr returns the expression of a line that is only `{expr}`, where

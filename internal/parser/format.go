@@ -175,7 +175,8 @@ func classifyLines(src string) []fmtLine {
 	objAnchor := objectLiteralLines(stripComments(src), len(rawLines))
 
 	lines := make([]fmtLine, len(rawLines))
-	commaAnchor := -1 // first line of a statement still continuing via ','
+	commaAnchor := -1 // first line of a statement still continuing (see continues)
+	lastCode := -1    // first line of the statement before
 	for i, raw := range rawLines {
 		clean := ""
 		if i < len(cleanLines) {
@@ -199,16 +200,23 @@ func classifyLines(src string) []fmtLine {
 			// indentation after removing the comment, so rewriting the raw
 			// indentation would shift the code's measured depth.
 			l.kind = lkVerbatim
-		case commaAnchor >= 0:
+		case commaAnchor >= 0 && !(isOpenProperty(lines[commaAnchor].clean) && cleanInd <= lines[commaAnchor].oldInd):
 			l.kind, l.anchor = lkCommaCont, commaAnchor
+		case lastCode >= 0 && startsContinued(cleanText):
+			commaAnchor = lastCode
+			l.kind, l.anchor = lkCommaCont, lastCode
 		default:
 			l.kind = lkContent
 		}
 
-		// A trailing comma carries the statement onto the next code line
+		// A trailing comma, and what else continues() lists, carries the
+		// statement onto the next code line
 		// (buildTree's `cont`), whatever that line's indentation.
 		if cleanText != "" && l.kind != lkBlockCont && l.kind != lkObjCont {
-			if strings.HasSuffix(cleanText, ",") {
+			if l.kind != lkCommaCont {
+				lastCode = i
+			}
+			if continues(cleanText) {
 				if commaAnchor < 0 {
 					commaAnchor = i
 				}

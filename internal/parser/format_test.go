@@ -75,6 +75,11 @@ func TestFormat(t *testing.T) {
 			want: "f = @(a, b) {\n  a+b\n}\n.a\n  c = @block {\n      d: e\n  }\n  {c}\ng =\n  h i\n",
 		},
 		{
+			name: "continued lines keep their offset",
+			in:   ".a\n     transition:\n        opacity 1s ,\n        color 2s\n     p foo(\n       1,2\n     )\n     q a \\\n         b\n",
+			want: ".a\n  transition:\n     opacity 1s,\n     color 2s\n  p foo(\n    1, 2\n  )\n  q a \\\n      b\n",
+		},
+		{
 			name: "empty input",
 			in:   "\n\n  \n",
 			want: "",

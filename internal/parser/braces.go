@@ -12,9 +12,11 @@ import (
 //
 // Interpolation (`{expr}`) shares the brace character with block delimiters. They
 // are told apart structurally: an interpolation brace is glued (no space) to an
-// identifier on its left or right, whereas a block brace stands alone. This means
-// a stand-alone `{expr}` in value position (e.g. `width {x}`) is not supported in
-// brace syntax — use the bare variable (`width x`) instead.
+// identifier on its left or right and holds an expression, whereas a block brace
+// stands alone or holds declarations (`.a{color:red}`). This means a stand-alone
+// `{expr}` in value position (e.g. `width {x}`) is not supported in brace syntax —
+// use the bare variable (`width x`) instead. So is a glued block of one bare call
+// (`.a{clearfix()}`), which reads as interpolation; write `.a {clearfix()}`.
 
 // usesBraces reports whether src contains a block-delimiting `{...}` (as opposed
 // to only interpolation), in which case it should be normalized before parsing.
@@ -24,8 +26,8 @@ func usesBraces(src string) bool {
 	scanStructural(runes, scanHandlers{
 		block: func(open, close int) bool {
 			// A block's body spans lines or carries a declaration separator.
-			body := runes[open+1 : close]
-			if strings.ContainsAny(string(body), "\n;:") {
+			body := string(runes[open+1 : close])
+			if strings.ContainsAny(body, "\n;:") || strings.TrimSpace(body) == "" {
 				found = true
 			}
 			return found // stop early once we know
@@ -111,6 +113,7 @@ func bracesToIndent(src string) (string, []srcPos) {
 	bufAtLineStart := false // statement begins its source line (vs after `;`/`}`)
 	lineFlushed := false    // something was already emitted/consumed on this line
 
+	empty := false     // the innermost open `{` has had no statement yet
 	lastDepth := 0     // output depth of the most recently emitted statement
 	lastStmt := ""     // text of the most recently emitted statement
 	lastIndented := -1 // indentStack index of the last statement placed by indentation
@@ -189,6 +192,7 @@ func bracesToIndent(src string) (string, []srcPos) {
 		outLine++
 		lastDepth, lastStmt = depth, s
 		lineFlushed = true
+		empty = false
 	}
 
 	buffer := func(s string) {
@@ -220,9 +224,18 @@ func bracesToIndent(src string) (string, []srcPos) {
 			}
 			braceDepths = append(braceDepths, lastDepth)
 			lineFlushed = true
+			empty = true
 		},
 		close: func() {
 			flush()
+			if empty && len(braceDepths) > 0 {
+				// `.a {}`: an empty statement keeps the header a block line.
+				// (expandSemicolons drops it from the body.)
+				lineBuf.WriteString(";")
+				bufLine, bufCol, bufAtLineStart = srcLine, 0, false
+				flush()
+			}
+			empty = false
 			if n := len(braceDepths); n > 0 {
 				// The closed block's header becomes the reference point for a
 				// statement that follows on the same line (`} .next {`).
@@ -455,13 +468,49 @@ func matchRuneBrace(runes []rune, open int) int {
 // interpolation group rather than a block delimiter: it is glued (no whitespace)
 // to an identifier-like character on its left or immediately after its close.
 func isInterpBrace(runes []rune, open, close int) bool {
+	if holdsDeclarations(runes[open+1 : close]) {
+		return false
+	}
 	if open > 0 && isGlue(runes[open-1]) {
 		return true
 	}
-	if close+1 < len(runes) && isGlue(runes[close+1]) {
-		return true
+	// A ':' after it makes it a property's name or takes a pseudo-class:
+	// `{prop}: 1px`, `{sel}:hover`.
+	return close+1 < len(runes) && (isGlue(runes[close+1]) || runes[close+1] == ':')
+}
+
+// holdsDeclarations reports whether the text between a pair of braces is a
+// block's body: empty, or with a statement separator, a declaration's colon or
+// another block outside strings and brackets. The colon of `a ? b : c` belongs to its
+// `?`.
+func holdsDeclarations(body []rune) bool {
+	depth, ternaries := 0, 0
+	blank := true
+	for i := 0; i < len(body); i++ {
+		c := body[i]
+		blank = blank && isSpace(c)
+		switch {
+		case c == '"' || c == '\'':
+			i = skipString(body, i) - 1
+		case c == '(' || c == '[':
+			depth++
+		case c == ')' || c == ']':
+			depth--
+		case depth > 0:
+		case c == '{':
+			return true // a rule nested in the block
+		case c == ';' || c == '\n':
+			return true
+		case c == '?' && (i+1 >= len(body) || body[i+1] != '='):
+			ternaries++
+		case c == ':':
+			if ternaries == 0 {
+				return true
+			}
+			ternaries--
+		}
 	}
-	return false
+	return blank
 }
 
 // isGlue reports whether c can be part of an interpolated identifier/selector
