@@ -49,6 +49,12 @@ func (ev *evaluator) evalWord(name string, scope *Scope) value.Value {
 		}
 		return noBlock()
 	}
+	switch name {
+	case "mixin", "called-from", "current-property":
+		if v, ok := ev.introspect(name); ok {
+			return v
+		}
+	}
 	if name == "PI" { // the one constant Stylus defines
 		return &value.Number{Num: math.Pi}
 	}

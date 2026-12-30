@@ -710,13 +710,18 @@ func (m *migrator) decl(s *ast.Declaration, mc *mctx) error {
 	}
 	if !slices.Contains(m.ev.calling, s.Property) {
 		if _, ok := m.ev.callee(s.Property, ec.scope); ok {
-			return m.mixinCall(transparentCall(s), mc)
+			return m.ev.withProperty(&propertyInProgress{s.Property, s.Value, ec.scope}, func() error {
+				return m.mixinCall(transparentCall(s), mc)
+			})
 		}
 	}
 	prop, err := m.ev.interpolate(s.Property, ec.scope)
 	if err != nil {
 		return err
 	}
+	prev := m.ev.property
+	m.ev.property = &propertyInProgress{prop, s.Value, ec.scope}
+	defer func() { m.ev.property = prev }()
 	var val string
 	var frozen []string
 	refs := m.ev.varRefs(s.Value, ec.scope)
@@ -1020,9 +1025,7 @@ func (m *migrator) mixinCall(s *ast.MixinCall, mc *mctx) error {
 	if m.ev.depth >= maxCallDepth {
 		return fmt.Errorf("call depth exceeds %d in %q — unbounded recursion?", maxCallDepth, cl.Def.Name)
 	}
-	m.ev.depth++
-	m.ev.calling = append(m.ev.calling, s.Name)
-	defer func() { m.ev.depth--; m.ev.calling = m.ev.calling[:len(m.ev.calling)-1] }()
+	defer m.ev.enterCall(s.Name)()
 
 	fscope := cl.Scope.Child()
 	if err := m.ev.bindParams(fscope, cl.Def.Params, args); err != nil {

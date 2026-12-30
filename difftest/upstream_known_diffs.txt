@@ -18,7 +18,6 @@ difftest/upstream/cases/bifs.cache.styl go-error 2:3: undefined block mixin "cac
 difftest/upstream/cases/bifs.called-from.styl diff
 difftest/upstream/cases/bifs.convert.styl diff
 difftest/upstream/cases/bifs.current-media.styl diff
-difftest/upstream/cases/bifs.current-property.styl diff
 difftest/upstream/cases/bifs.floats.styl diff
 difftest/upstream/cases/bifs.image-size.styl diff
 difftest/upstream/cases/bifs.join.styl diff
@@ -46,10 +45,8 @@ difftest/upstream/cases/eol-escape.styl diff
 difftest/upstream/cases/extend.multiple-selectors.styl go-error 33:3: cannot @extend ".d[data-prop*=',']": no rule has that selector (add !optional if it may be missing)
 difftest/upstream/cases/fontface.styl diff
 difftest/upstream/cases/for.styl deliberate: several arguments that each have several parts keep their commas in a rest parameter (shadow(0 1px red, 0 0 blue))
-difftest/upstream/cases/function.arguments.styl diff
 difftest/upstream/cases/functions.call.styl diff
 difftest/upstream/cases/functions.call.to-string.styl diff
-difftest/upstream/cases/functions.property.styl diff
 difftest/upstream/cases/if.postfix.styl diff
 difftest/upstream/cases/import.basic.styl diff
 difftest/upstream/cases/import.clone.styl go-error 2:3: @import "name": file not found
@@ -59,7 +56,6 @@ difftest/upstream/cases/import.lookup.styl go-error difftest/upstream/cases/impo
 difftest/upstream/cases/import.namespace.styl diff
 difftest/upstream/cases/import.ordering.styl go-error 7:1: @import "dir + \"/two\"": file not found
 difftest/upstream/cases/interpolation.properties.styl diff
-difftest/upstream/cases/introspection.styl go-error 6:5: property "got" must appear inside a selector
 difftest/upstream/cases/keyframes.fabrication.defaults.styl diff
 difftest/upstream/cases/keyframes.fabrication.styl diff
 difftest/upstream/cases/keyframes.newlines.styl diff
@@ -102,7 +98,6 @@ difftest/upstream/cases/regression.270.styl diff
 difftest/upstream/cases/regression.388.styl diff
 difftest/upstream/cases/regression.432.styl diff
 difftest/upstream/cases/regression.440.styl diff
-difftest/upstream/cases/regression.472.styl diff
 difftest/upstream/cases/regression.480.styl go-error 10:3: cannot apply "*" to list and unit
 difftest/upstream/cases/regression.503.styl diff
 difftest/upstream/cases/regression.504.styl diff

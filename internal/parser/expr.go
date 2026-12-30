@@ -272,6 +272,14 @@ func (p *exprParser) parseUnary() (ast.Expr, error) {
 		}
 		return &ast.Unary{Op: token.NOT, X: x}, nil
 	}
+	// `push(arguments, !important)`: the priority as a value to hand on. (At the
+	// end of a declaration stripImportant has already taken it off.)
+	if next := p.toks[min(p.pos+1, len(p.toks)-1)]; p.cur().Kind == token.NOT && next.Kind == token.IDENT &&
+		next.Text == "important" && !next.SpaceBefore {
+		p.next()
+		p.next()
+		return &ast.Ident{Name: "!important"}, nil
+	}
 	switch p.cur().Kind {
 	case token.MINUS, token.NOT, token.PLUS:
 		op := p.next().Kind

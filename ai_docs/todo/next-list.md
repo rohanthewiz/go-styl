@@ -56,14 +56,6 @@ to different CSS. Every example below was checked against the reference.
   to null. Stylus stops with `argument "b" required for m(a, b)`. An error
   could break sheets written for go-styl that rely on it.
 
-- **N-071** · raised `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix` · value low
-  The other variables Stylus defines in a mixin or function: `mixin` (the kind
-  of block it was called from, or false in an expression), `current-property`
-  and `called-from`. Silent: each prints as a word. Upstream cases:
-  `introspection`, `bifs.called-from`, `functions.property`. Also
-  `!important` as an argument (`push(arguments, !important)`) reads as
-  `not important`.
-
 - **N-072** · raised `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax` · value low
   The rest of the upstream suite. The cases still in
   `difftest/upstream_known_diffs.txt` without a hand-written note mostly need
@@ -112,6 +104,13 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-071** · raised `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix` · closed 2026-12-30, `2026-1230-1513-go-styl-n064-n065-comments-builtins`
+  `mixin`, `called-from` and `current-property` (`internal/eval/introspect.go`),
+  looked up when a body uses one instead of being bound on every call.
+  `current-property` is the property at the time of the call, with the call
+  itself masked as `__CALL__`. `!important` is a value as an argument.
+  `introspect_test.go`. Upstream suite 226 → 231.
 
 - **N-065** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1513-go-styl-n064-n065-comments-builtins`
   Added `slice`, `remove`, `image-size` (GIF, PNG, JPEG, WebP, SVG),

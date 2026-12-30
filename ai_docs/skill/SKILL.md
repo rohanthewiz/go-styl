@@ -438,6 +438,9 @@ Parameters support defaults (`h = w`) and a single trailing rest param (`props..
 Every body also has `arguments`: all values passed, plus the defaults that filled
 in. Both print with spaces after `m(1px, 2px)`, and with commas after
 `m 1px, 2px` or when every argument has several parts (`stack(color 0.2s, …)`).
+A body can also ask where it runs: `mixin` (`'root'`, `'block'`, or false in a
+function called for its value), `called-from` (the callers, nearest first) and
+`current-property` (the name and value of the property being computed).
 
 Arguments can be passed by name, to built-ins too: `size(h: 2px, w: 1px)`,
 `rgba(alpha: 0.5, #fff)`. A name that is no parameter is an error.

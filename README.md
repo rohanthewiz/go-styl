@@ -37,7 +37,8 @@ Under active development -- consider this Alpha. The compiler currently supports
   as blocks or after a one-line statement (`color red if dark`,
   `return a unless b`, `m(i) for i in 1..3`)
 - User-defined **functions** (return values) and **mixins** (emit declarations/rules),
-  with default and rest (`args...`) parameters and the implicit `arguments`, in
+  with default and rest (`args...`) parameters and the implicit `arguments`,
+  `mixin`, `called-from` and `current-property`, in
   single-line and block forms. Arguments can be passed by name
   (`pad(bottom: 1px, top: 2px)`), to built-ins too, and functions are values:
   `apply(add, 1, 2)`, `mul = @(a, b) { a * b }`.

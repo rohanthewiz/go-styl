@@ -59,16 +59,19 @@ const maxSelectors = 16384
 
 type evaluator struct {
 	opts        Options
-	out         []css.Node      // top-level output nodes in encounter order
-	rules       []*css.Rule     // every rule created (any nesting), for selector-exists()
-	ext         evalExtends     // the same rules as nested in the source, for @extend
-	importing   map[string]bool // absolute paths currently being imported (cycle guard)
-	required    map[string]bool // paths already pulled in by @require (import-once set)
-	depth       int             // current function/mixin call depth
-	calling     []string        // names of the functions and mixins running, as called
-	deps        []string        // resolved paths of every inlined @import, in order
-	customProps map[string]bool // variable names exposed as CSS custom properties
-	rootScope   *Scope          // the stylesheet's root scope (custom props bind here)
+	out         []css.Node            // top-level output nodes in encounter order
+	rules       []*css.Rule           // every rule created (any nesting), for selector-exists()
+	ext         evalExtends           // the same rules as nested in the source, for @extend
+	importing   map[string]bool       // absolute paths currently being imported (cycle guard)
+	required    map[string]bool       // paths already pulled in by @require (import-once set)
+	depth       int                   // current function/mixin call depth
+	calling     []string              // names of the functions and mixins running, as called
+	property    *propertyInProgress   // the declaration being evaluated (see introspect.go)
+	callProps   []*propertyInProgress // property at the time of each call in calling
+	maskingCall bool                  // current-property is being computed
+	deps        []string              // resolved paths of every inlined @import, in order
+	customProps map[string]bool       // variable names exposed as CSS custom properties
+	rootScope   *Scope                // the stylesheet's root scope (custom props bind here)
 	// cur is the context of the statement executing now. Expression
 	// evaluation only carries a scope, so the built-ins that read or change
 	// where they are called from — selector(), current-media(),
@@ -314,14 +317,20 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 		// plain property.
 		if !slices.Contains(ev.calling, s.Property) {
 			if _, ok := ev.callee(s.Property, ctx.scope); ok {
-				return ev.evalMixinCall(transparentCall(s), ctx)
+				return ev.withProperty(&propertyInProgress{s.Property, s.Value, ctx.scope}, func() error {
+					return ev.evalMixinCall(transparentCall(s), ctx)
+				})
 			}
 		}
 		prop, err := ev.interpolate(s.Property, ctx.scope)
 		if err != nil {
 			return err
 		}
-		v, err := ev.evalExpr(s.Value, ctx.scope)
+		var v value.Value
+		err = ev.withProperty(&propertyInProgress{prop, s.Value, ctx.scope}, func() (err error) {
+			v, err = ev.evalExpr(s.Value, ctx.scope)
+			return err
+		})
 		if err != nil {
 			return err
 		}
@@ -618,9 +627,7 @@ func (ev *evaluator) invoke(name string, cl *Closure, args callArgs, emit *execC
 	if ev.depth >= maxCallDepth {
 		return nil, fmt.Errorf("call depth exceeds %d in %q — unbounded recursion?", maxCallDepth, cl.Def.Name)
 	}
-	ev.depth++
-	ev.calling = append(ev.calling, name)
-	defer func() { ev.depth--; ev.calling = ev.calling[:len(ev.calling)-1] }()
+	defer ev.enterCall(name)()
 
 	fscope := cl.Scope.Child()
 	if err := ev.bindParams(fscope, cl.Def.Params, args); err != nil {
