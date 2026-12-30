@@ -268,14 +268,15 @@ func respellStmt(code string, s ast.Stmt, form *bool) (string, bool) {
 		if op == "" || strings.HasPrefix(rest[len(op):], "=") {
 			return "", false
 		}
-		return n.Name + " " + op + " " + commaSpace(strings.TrimLeft(rest[len(op):], " \t")), true
+		// The value may be missing: `card =` over an indented block.
+		return strings.TrimRight(n.Name+" "+op+" "+commaSpace(strings.TrimLeft(rest[len(op):], " \t")), " "), true
 	case *ast.MemberAssign:
 		start, end := assignOp(code)
 		if start < 0 {
 			return "", false
 		}
-		return strings.TrimRight(code[:start], " \t") + " " + code[start:end] + " " +
-			commaSpace(strings.TrimLeft(code[end:], " \t")), true
+		return strings.TrimRight(strings.TrimRight(code[:start], " \t")+" "+code[start:end]+" "+
+			commaSpace(strings.TrimLeft(code[end:], " \t")), " "), true
 	case *ast.FuncDef:
 		// Rune indexes throughout: matchParen counts runes.
 		runes := []rune(code)

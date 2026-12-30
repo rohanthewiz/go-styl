@@ -34,10 +34,15 @@ Under active development -- consider this Alpha. The compiler currently supports
   `return a unless b`, `m(i) for i in 1..3`)
 - User-defined **functions** (return values) and **mixins** (emit declarations/rules),
   with default and rest (`args...`) parameters and the implicit `arguments`, in
-  single-line and block forms.
+  single-line and block forms. Arguments can be passed by name
+  (`pad(bottom: 1px, top: 2px)`), to built-ins too, and functions are values:
+  `apply(add, 1, 2)`, `mul = @(a, b) { a * b }`.
   **Block mixins**: `+m(args)` followed by an indented body passes that body
   to `m`, which emits it wherever it writes `{block}` (e.g. a `mobile()`
   mixin wrapping `{block}` in an `@media`)
+- **Block values**: `card = @block { … }`, or `card =` over an indented body,
+  holds declarations and rules that `{card}` writes out. An object works the
+  same way (`{width: 1px, '&:hover': {color: red}}`)
 - **Built-in functions** across color (`rgb`/`rgba`/`hsl`/`hsla`/`lighten`/`darken`/
   `saturate`/`mix`/`tint`/`shade`/`complement`/`invert`/`grayscale`/`fade-in`/
   `fade-out`/`blend`/`transparentify`/`luminosity`/`component`/`hue`/`alpha`/…),
@@ -974,6 +979,11 @@ CSS, go-styl chooses differently on purpose:
 - **A `;` inside parentheses is kept** in both syntaxes
   (`url(data:image/png;base64,…)`); Stylus fails to parse an unquoted data
   URI.
+- **A named argument must have a parameter.** `pad(tpo: 1px)` is an error;
+  Stylus ignores it. For a function go-styl doesn't know, the name is kept in the
+  CSS.
+- **`if block` works.** In a mixin called without a block, `block` is false as a
+  condition; in Stylus it is always true.
 - **A word and a number don't add up.** `gpa + 10px`, with `gpa` misspelled, is
   an error; Stylus prints `gpa10px`. A word joins a string or another word
   (`icon- + name`) as in Stylus.

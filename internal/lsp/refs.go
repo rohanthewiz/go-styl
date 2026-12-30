@@ -108,6 +108,22 @@ func exprNames(e ast.Expr, add func(string)) {
 	case *ast.Binary:
 		exprNames(n.L, add)
 		exprNames(n.R, add)
+	case *ast.FuncLit:
+		// The body's own names, without the ones its parameters bind.
+		params := map[string]bool{}
+		for _, p := range n.Def.Params {
+			params[p.Name] = true
+			if p.Default != nil {
+				exprNames(p.Default, add)
+			}
+		}
+		bodyNames(n.Def.Body, func(name string) {
+			if !params[name] {
+				add(name)
+			}
+		})
+	case *ast.BlockLit:
+		bodyNames(n.Body, add)
 	case *ast.Ternary:
 		exprNames(n.Cond, add)
 		exprNames(n.Then, add)
@@ -124,6 +140,17 @@ func exprNames(e ast.Expr, add func(string)) {
 	case *ast.Object:
 		for _, p := range n.Pairs {
 			exprNames(p.Value, add)
+		}
+	}
+}
+
+// bodyNames adds the names used anywhere in the statements of a code literal,
+// which are part of the statement the literal is in.
+func bodyNames(stmts []ast.Stmt, add func(string)) {
+	for _, s := range stmts {
+		stmtNames(s, add, add)
+		for _, b := range bodies(s) {
+			bodyNames(b, add)
 		}
 	}
 }
@@ -170,6 +197,8 @@ func stmtNames(s ast.Stmt, add func(string), props func(string)) {
 			exprNames(n.Value, add)
 		}
 	case *ast.ExprStmt:
+		exprNames(n.X, add)
+	case *ast.BlockSlot:
 		exprNames(n.X, add)
 	case *ast.AtRule:
 		// Params are raw text that may use variables (`@media (min-width:

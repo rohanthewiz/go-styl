@@ -65,6 +65,22 @@ func Signatures(name string) []string {
 	return strings.Split(sig, " | ")
 }
 
+// ParamNames returns the parameter names of one form of a signature, without
+// defaults and markers: `round(n, precision = 0)` has n and precision.
+func ParamNames(sig string) []string {
+	_, list, _ := strings.Cut(sig, "(")
+	list = strings.TrimSuffix(strings.TrimSpace(list), ")")
+	if list == "" {
+		return nil
+	}
+	parts := strings.Split(list, ",")
+	for i, p := range parts {
+		name, _, _ := strings.Cut(p, "=")
+		parts[i] = strings.TrimRight(strings.TrimSpace(name), "?.")
+	}
+	return parts
+}
+
 // Lookup returns the built-in for name, if any.
 func Lookup(name string) (Func, bool) {
 	f, ok := Registry[name]

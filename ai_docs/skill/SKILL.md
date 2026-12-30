@@ -434,6 +434,39 @@ Parameters support defaults (`h = w`) and a single trailing rest param (`props..
 Every body also has `arguments`: all values passed, plus the defaults that filled
 in. Both print with spaces after `m(1px, 2px)`, and with commas after
 `m 1px, 2px` or when every argument has several parts (`stack(color 0.2s, …)`).
+
+Arguments can be passed by name, to built-ins too: `size(h: 2px, w: 1px)`,
+`rgba(alpha: 0.5, #fff)`. A name that is no parameter is an error.
+
+Functions are values: pass one by name (`apply(add, 1, 2)`), keep it in a variable
+(`sum = add`), or write it in place, in braces or as an indented body:
+
+```stylus
+mul = @(a, b) { a * b }
+half = @(n)
+  n / 2
+```
+
+**Blocks**: `+m(args)` passes the indented body below it, which `m` emits with
+`{block}` (`if block` tells whether there is one). A block can also be a value,
+emitted with `{name}`:
+
+```stylus
+card = @block {
+  padding: 1px
+  em { top: 0 }
+}
+plain =                 // the same with an indented body
+  margin 0
+
+.a
+  {card}
+  {plain}
+```
+
+An object works in a slot too: `{o}` with
+`o = {width: 1px, '&:hover': {color: red}}`.
+
 Inside a mixin's body its own name is a plain property, so the classic
 vendor-prefix pattern (`border-radius(n)` emitting `border-radius n`) works.
 

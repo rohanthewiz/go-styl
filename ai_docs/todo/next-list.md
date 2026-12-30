@@ -38,14 +38,6 @@ Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
 
-- **N-061** · raised `2026-1230-0223-go-styl-word-operators` · value low
-  Keyword arguments (`m(b: 1px, a: 2px)`), functions passed as arguments, and
-  anonymous functions (`@(n) { … }`). All are errors today.
-
-- **N-062** · raised `2026-1230-0223-go-styl-word-operators` · value low
-  `@block` values and block variables (`foo = @block { … }` or an indented
-  body, emitted with `{foo}`). An error today.
-
 - **N-063** · raised `2026-1230-0223-go-styl-word-operators` · value low
   Smaller syntax gaps. Errors: `*zoom 1` hacks, `\` escapes and line
   continuations, `()` as an empty list, `l[1] = 9`. Silent: a UTF-8 BOM ends
@@ -120,6 +112,32 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-062** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax`
+  Block values: `foo = @block { … }`, `foo = @block` or `foo =` over an indented
+  body, passed as arguments, returned, or kept in an object, and written out
+  with `{foo}` (`blockSlot` in `internal/eval/call.go`). The body runs with the
+  scope it was written in and emits where the slot is, like a passed block.
+  `{foo}` also takes an object, whose keys become properties, selectors and
+  at-rules. `block` is a value inside a mixin (`b = block`, `if block`), and in
+  `display block` still the CSS word.
+  - Deliberate difference (README): `if block` is false in a mixin called
+    without one. Stylus always takes the branch.
+  - `code_test.go`, `difftest/corpus/block-values.styl`.
+
+- **N-061** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax`
+  Arguments by name and functions as values (`internal/eval/call.go`).
+  `pad(bottom: 1px, 2px)` works for mixins, functions and built-ins; a
+  built-in's come from its signature (`placeNamed`), whose parameter names now
+  follow Stylus's. A function's name evaluates to a word that carries the
+  closure (`value.Ident.Ref`), so it can be passed, stored and called, and
+  still prints as the word. `@(a, b) { … }` is a code literal
+  (`internal/parser/code.go`), in braces or indented below an assignment.
+  - Found on the way: a function whose last line called another function
+    returned nothing. `join()` takes several values.
+  - Deliberate difference (README): a name that is no parameter is an error.
+  - `code_test.go`, `difftest/corpus/function-values.styl`. Upstream suite with
+    N-062: 180 → 188.
 
 - **N-060** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1450-go-styl-n058-n059-n060-operators-lookup-units`
   Operands follow Stylus's coercions (`arith` in `eval.go`, `value.Arith`,

@@ -1,6 +1,8 @@
 package eval
 
 import (
+	"slices"
+
 	"github.com/rohanthewiz/go-styl/internal/ast"
 	"github.com/rohanthewiz/go-styl/internal/value"
 )
@@ -96,7 +98,7 @@ func (ev *evaluator) laterProp(rp *ruleProps, name string) (propValue, bool, err
 	if found == nil {
 		return propValue{}, false, nil
 	}
-	if _, isMixin := rp.ctx.scope.GetFunc(name); isMixin && name != rp.ctx.mixin {
+	if _, isMixin := ev.callee(name, rp.ctx.scope); isMixin && !slices.Contains(ev.calling, name) {
 		return propValue{}, false, nil // a mixin call, not a property
 	}
 	prev := ev.cur

@@ -75,6 +75,8 @@ type FuncDef struct {
 type MixinCall struct {
 	Name string
 	Args []Expr
+	// Names is parallel to Args, as in Call.
+	Names []string
 	// Block is the indented body passed to a block mixin call
 	// (`+prefix-classes('ui-')` or a user `+m(args)` followed by nested
 	// statements), nil otherwise. A user mixin runs it at its `{block}`.
@@ -179,11 +181,13 @@ type AtRule struct {
 	Line, Col int // 1-based source position
 }
 
-// BlockSlot is `{block}` on a line of its own inside a mixin body: it runs
-// the indented block the mixin was called with (`+m(args)` followed by an
-// indented body) at that spot, so the block's declarations and rules land
-// wherever the mixin places the slot.
+// BlockSlot is `{expr}` on a line of its own: the block X evaluates to runs at
+// that spot, so its declarations and rules land there. In a mixin body
+// `{block}` is the indented block the mixin was called with (`+m(args)`
+// followed by an indented body); elsewhere X is a variable or parameter holding
+// a BlockLit or an object.
 type BlockSlot struct {
+	X         Expr
 	Line, Col int // 1-based source position
 }
 
@@ -313,10 +317,13 @@ type Ternary struct {
 	Cond, Then, Else Expr
 }
 
-// Call is a function/mixin invocation, e.g. rgba(0, 0, 0, 0.5).
+// Call is a function/mixin invocation, e.g. rgba(0, 0, 0, 0.5). Names is
+// parallel to Args: the parameter an argument is passed to by name
+// (`pad(top: 1px)`), or "" for one passed by position. It is nil when all are.
 type Call struct {
-	Name string
-	Args []Expr
+	Name  string
+	Args  []Expr
+	Names []string
 }
 
 // List is a space- or comma-separated sequence of expressions,
@@ -340,6 +347,21 @@ type Member struct {
 	X    Expr
 	Name string
 }
+
+// FuncLit is an anonymous function, `@(a, b) { … }`. Evaluating it captures the
+// scope it is written in, as a definition does.
+type FuncLit struct{ Def *FuncDef }
+
+// BlockLit is a block of statements as a value, `@block { … }` or the indented
+// body of `name =`. It runs where `{name}` is written.
+type BlockLit struct {
+	Body      []Stmt
+	Line, Col int // 1-based source position
+}
+
+// Const is an evaluated value standing in for an expression. The evaluator
+// makes them when it builds statements from an object; the parser never does.
+type Const struct{ Value any }
 
 // ObjectPair is one `key: value` entry of an object literal. Key is the
 // literal key text: a bare name as written, or a quoted key's contents.
@@ -367,3 +389,6 @@ func (*List) exprNode()      {}
 func (*Index) exprNode()     {}
 func (*Member) exprNode()    {}
 func (*Object) exprNode()    {}
+func (*FuncLit) exprNode()   {}
+func (*BlockLit) exprNode()  {}
+func (*Const) exprNode()     {}

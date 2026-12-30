@@ -9,15 +9,15 @@ import (
 )
 
 func init() {
-	register("length(list)", length)
+	register("length(expr)", length)
 	register("push(list, values...)", push)
 	register("append(list, values...)", push)
 	register("unshift(list, values...)", unshift)
 	register("prepend(list, values...)", unshift)
 	register("index(list, value)", index)
-	register("last(list)", last)
+	register("last(expr)", last)
 	register("first(list)", first)
-	register("join(delim, list)", join)
+	register("join(delim, vals...)", join)
 	register("pop(list)", pop)
 	register("shift(list)", shift)
 	register("range(start, stop, step = 1)", rangeFn)
@@ -110,10 +110,15 @@ func first(args []value.Value) (value.Value, error) {
 	return items[0], nil
 }
 
-// join(sep, list) joins a list's items into a string with the given separator.
+// join(delim, vals...) joins values into a string with the given separator:
+// one list's items, or several arguments.
 func join(args []value.Value) (value.Value, error) {
-	if err := wantArgs("join", args, 2); err != nil {
-		return nil, err
+	if len(args) < 2 {
+		return nil, fmt.Errorf("join() expects at least 2 arguments, got %d", len(args))
+	}
+	vals := args[1:]
+	if len(vals) == 1 {
+		vals = asItems(vals[0])
 	}
 	sep, ok := args[0].(*value.Str)
 	sepStr := ""
@@ -126,7 +131,8 @@ func join(args []value.Value) (value.Value, error) {
 	// quotes, as in Stylus's join (which builds the result by string
 	// concatenation), so join('|', 'a' 'b') is a|b.
 	parts := make([]string, 0)
-	for _, it := range asItems(args[1]) {
+	for _, it := range vals {
+		it = value.Deref(it)
 		if str, isStr := it.(*value.Str); isStr {
 			parts = append(parts, str.Val)
 			continue

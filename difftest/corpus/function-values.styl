@@ -1,0 +1,40 @@
+// Functions as values, and arguments passed by name.
+add(a, b)
+  a + b
+
+apply(fn, x, y)
+  fn(x, y)
+
+pad(top, bottom = 9px)
+  padding-top top
+  padding-bottom bottom
+
+mul = @(a, b) {
+  a * b
+}
+
+make(name)
+  if name == 'add'
+    inner(a, b)
+      a + b
+  else
+    inner(a, b)
+      a - b
+
+sum = add
+minus = make('sub')
+
+.a
+  a apply(add, 1, 2)
+  b apply(@(a, b) { return a * b + 1 }, 3, 4)
+  c mul(2, 3)
+  d sum(1px, 2)
+  e minus(9, 4)
+  f add is a 'function'
+
+.b
+  pad(bottom: 1px, top: 2px)
+  pad(bottom: 1px, 3px)
+  pad(top: 4px)
+  color lighten(amount: 10%, color: #333)
+  margin add(b: 1px, a: 2px)

@@ -81,18 +81,7 @@ func parse(src string, withComments bool) (*ast.Stylesheet, error) {
 		comments = scanComments(src)
 	}
 
-	// A multi-line object literal (`theme = {` … `}`) is folded onto one line
-	// first, so neither the brace normalizer nor the indentation tree sees
-	// its braces and pair lines as structure.
-	src = joinObjectLiterals(src)
-
-	// Brace/semicolon syntax is normalized into the indentation form first.
-	var pos []srcPos
-	if usesBraces(src) {
-		src, pos = bracesToIndent(src)
-	}
-
-	root, err := buildTree(src, comments, pos)
+	root, err := parseTree(src, comments)
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +94,22 @@ func parse(src string, withComments bool) (*ast.Stylesheet, error) {
 	stmts = append(commentStmts(root.lead), stmts...)
 	stmts = append(stmts, commentStmts(root.trail)...)
 	return &ast.Stylesheet{Statements: stmts}, nil
+}
+
+// parseTree turns source in either syntax into an indentation tree.
+func parseTree(src string, comments []srcComment) (*line, error) {
+	// A multi-line object literal (`theme = {` … `}`) is folded onto one line
+	// first, so neither the brace normalizer nor the indentation tree sees
+	// its braces and pair lines as structure. The same goes for the code
+	// literals `@(…) {…}` and `@block {…}`.
+	src = joinObjectLiterals(src)
+
+	// Brace/semicolon syntax is normalized into the indentation form first.
+	var pos []srcPos
+	if usesBraces(src) {
+		src, pos = bracesToIndent(src)
+	}
+	return buildTree(src, comments, pos)
 }
 
 // buildTree strips comments and assembles the indentation tree under a
@@ -263,6 +268,10 @@ func parseLine(ln *line) (ast.Stmt, error) {
 
 	// --- Block lines (have an indented body) ---
 	if len(ln.children) > 0 {
+		// `name =` over an indented block or function body.
+		if stmt, ok, err := parseCodeAssign(ln); ok || err != nil {
+			return stmt, err
+		}
 		if strings.HasPrefix(text, "@") {
 			return parseAtRule(ln)
 		}
@@ -351,12 +360,12 @@ func parseLine(ln *line) (ast.Stmt, error) {
 		return parseAtRule(ln)
 	}
 
-	// {block}: a block mixin's slot for the block it was called with. It is
-	// matched as whole-line text, before tokenizing, because the lexer reads
-	// a leading '{' as interpolation in selector position. A trailing ';'
-	// (brace syntax) is allowed.
-	if strings.TrimSpace(strings.TrimSuffix(text, ";")) == "{block}" {
-		return &ast.BlockSlot{Line: ln.srcLine, Col: ln.srcCol}, nil
+	// {name}: the slot of a block, for the one a block mixin was called with
+	// ({block}) or one held by a variable. It is matched as whole-line text,
+	// before tokenizing, because the lexer reads a leading '{' as
+	// interpolation. A trailing ';' (brace syntax) is allowed.
+	if x := blockSlotExpr(strings.TrimSpace(strings.TrimSuffix(text, ";")), ln.srcLine); x != nil {
+		return &ast.BlockSlot{X: x, Line: ln.srcLine, Col: ln.srcCol}, nil
 	}
 
 	// return [expr]
@@ -384,11 +393,11 @@ func parseLine(ln *line) (ast.Stmt, error) {
 	// Explicit mixin call: +name or +name(args)
 	if toks[0].Kind == token.PLUS && len(toks) >= 2 && toks[1].Kind == token.IDENT {
 		if name, inner, rest, ok := callSignature(toks[1:]); ok && onlyEOF(rest) {
-			args, err := parseArgs(inner, ln.srcLine)
+			args, names, err := parseArgs(inner, ln.srcLine)
 			if err != nil {
 				return nil, err
 			}
-			return &ast.MixinCall{Name: name, Args: args, Line: ln.srcLine, Col: ln.srcCol}, nil
+			return &ast.MixinCall{Name: name, Args: args, Names: names, Line: ln.srcLine, Col: ln.srcCol}, nil
 		}
 		if len(toks) == 3 && toks[2].Kind == token.EOF {
 			return &ast.MixinCall{Name: toks[1].Text, Line: ln.srcLine, Col: ln.srcCol}, nil
@@ -436,11 +445,11 @@ func parseLine(ln *line) (ast.Stmt, error) {
 
 	// Mixin call: name(args) consuming the whole line.
 	if name, inner, rest, ok := callSignature(toks); ok && onlyEOF(rest) {
-		args, err := parseArgs(inner, ln.srcLine)
+		args, names, err := parseArgs(inner, ln.srcLine)
 		if err != nil {
 			return nil, err
 		}
-		return &ast.MixinCall{Name: name, Args: args, Line: ln.srcLine, Col: ln.srcCol}, nil
+		return &ast.MixinCall{Name: name, Args: args, Names: names, Line: ln.srcLine, Col: ln.srcCol}, nil
 	}
 
 	// `n is 5`, `not a`, `type(x) is 'unit'`: an expression, though it starts
@@ -483,6 +492,24 @@ func parseLine(ln *line) (ast.Stmt, error) {
 	return decl, nil
 }
 
+// blockSlotExpr returns the expression of a line that is only `{expr}`, where
+// expr names a value: a variable, an object key or a list item. Otherwise it
+// returns nil.
+func blockSlotExpr(text string, line int) ast.Expr {
+	if !strings.HasPrefix(text, "{") || !strings.HasSuffix(text, "}") {
+		return nil
+	}
+	e, err := ParseExpr(text[1:len(text)-1], line)
+	if err != nil {
+		return nil
+	}
+	switch e.(type) {
+	case *ast.Ident, *ast.Member, *ast.Index:
+		return e
+	}
+	return nil
+}
+
 // parseBlockMixinCall parses a `+name(args)` header whose indented children
 // form the block passed to the mixin. ok is false when the header is not
 // shaped like a call, and the line is then a ruleset. The parentheses are
@@ -497,7 +524,7 @@ func parseBlockMixinCall(ln *line) (ast.Stmt, bool, error) {
 	if !ok || !onlyEOF(rest) {
 		return nil, false, nil
 	}
-	args, err := parseArgs(inner, ln.srcLine)
+	args, names, err := parseArgs(inner, ln.srcLine)
 	if err != nil {
 		return nil, true, err
 	}
@@ -505,7 +532,7 @@ func parseBlockMixinCall(ln *line) (ast.Stmt, bool, error) {
 	if err != nil {
 		return nil, true, err
 	}
-	return &ast.MixinCall{Name: name, Args: args, Block: body, Line: ln.srcLine, Col: ln.srcCol}, true, nil
+	return &ast.MixinCall{Name: name, Args: args, Names: names, Block: body, Line: ln.srcLine, Col: ln.srcCol}, true, nil
 }
 
 func isAssignOp(k token.Kind) bool {

@@ -70,6 +70,11 @@ func TestFormat(t *testing.T) {
 			want: "x = 1 if y\n.a\n  color: red if x\n  margin: 1px, 2px for i in 1, 2\n  width: 3px\n  height: 4px\n.b {\n  color: red if x;\n  c: d if x; e f\n}\n",
 		},
 		{
+			name: "code literals: the body moves with its statement",
+			in:   "f=@(a,b) {\n  a+b\n}\n.a\n     c = @block {\n         d:  e\n     }\n     {c}\ng  =\n    h  i\n",
+			want: "f = @(a, b) {\n  a+b\n}\n.a\n  c = @block {\n      d: e\n  }\n  {c}\ng =\n  h i\n",
+		},
+		{
 			name: "empty input",
 			in:   "\n\n  \n",
 			want: "",
@@ -123,6 +128,7 @@ func FuzzFormat(f *testing.F) {
 	for _, s := range []string{
 		".a\n  color red\n", ".a { color: red; .b { x: 1 } }\n", "x = {\n a: 1\n}\n",
 		"m()\n  .a {\n    c: 1\n  }\n", "/* a\n b */\n.a\n\tb c // d\n", ".a,\n  .b\n    c d\n",
+		"f=@(a) {\n   a\n }\nb =\n    c d\n.e\n  {b}\n  g(@block{\n h:i\n  },j)\n",
 		"x=1 if y\n.a\n  c:d ,e if x for i in 1,2\n  f(a)=a unless b\n",
 		"x=1\nm(a=1,b)\n  c:d ,e\n", ".x\n  a: b\n  .c\n    d e\n  f g\n", "m()\n    .a { b: c }\n        .d\n  e f\n",
 	} {

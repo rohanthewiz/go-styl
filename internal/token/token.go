@@ -19,6 +19,7 @@ const (
 	STRING // quoted string literal, quotes stripped, Quote records the original quote rune
 	COLOR  // hex color literal including '#', e.g. "#fff" or "#aabbcc"
 	AT     // property lookup including '@', e.g. "@width"
+	CODE   // code literal, verbatim: `@(a, b) { … }` or `@block { … }`
 
 	// Operators
 	ASSIGN   // =

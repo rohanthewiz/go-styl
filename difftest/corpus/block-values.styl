@@ -1,0 +1,45 @@
+// Blocks as values, emitted with `{name}`.
+card = @block {
+  padding: 1px
+  em {
+    top: 0
+  }
+}
+
+plain =
+  margin 1px
+  .deep
+    left 0
+
+gap = 3px
+
+wrap(content)
+  .wrap
+    {content}
+
+outer()
+  before 1
+  wrap(block)
+
+hover = {
+  color: blue
+  '&:hover': {
+    color: red
+  }
+}
+
+.a
+  {card}
+
+.b
+  {plain}
+  wrap(card)
+
+.c
+  +outer()
+    top gap
+
+.d
+  {hover}
+  @media print
+    {plain}

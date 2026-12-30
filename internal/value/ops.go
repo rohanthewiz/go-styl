@@ -180,6 +180,8 @@ func Truthy(v Value) bool {
 		return x.Num != 0 || x.Unit != ""
 	case *Str:
 		return x.Val != ""
+	case *Ident:
+		return x.Ref != Absent
 	case *Hash:
 		// An empty object is falsy, as in Stylus (Object#toBoolean is its
 		// length).

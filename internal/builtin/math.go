@@ -32,7 +32,7 @@ func init() {
 	register("min(values...)", minMax("min", false))
 	register("max(values...)", minMax("max", true))
 	register("pow(base, exponent)", pow)
-	register("percentage(n)", percentage)
+	register("percentage(num)", percentage)
 }
 
 // unaryMath applies a float function to a single numeric argument, preserving

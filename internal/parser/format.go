@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/rohanthewiz/go-styl/internal/ast"
+	"github.com/rohanthewiz/go-styl/internal/lexer"
 )
 
 // Format is `styl fmt`: it rewrites Stylus source into a canonical layout
@@ -290,6 +291,20 @@ func objectLiteralLines(clean string, n int) []int {
 		case c == '\n':
 			line++
 			lineStart, brackets = i+1, 0
+		case c == '@':
+			// A code literal's body moves with its statement too.
+			open, end := lexer.CodeLiteral(runes, i)
+			if open < 0 || end < 0 {
+				continue
+			}
+			nl := strings.Count(string(runes[i:end+1]), "\n")
+			for k := 1; k <= nl && line+k < n; k++ {
+				anchor[line+k] = line
+			}
+			line += nl
+			i = end
+			for lineStart = i; lineStart > 0 && runes[lineStart-1] != '\n'; lineStart-- {
+			}
 		case c == '{' && brackets == 0 && objectOpener(runes[lineStart:i]):
 			end := matchObjectBrace(runes, i)
 			if end < 0 {

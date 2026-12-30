@@ -65,6 +65,9 @@ func (l *lexer) run() error {
 				return err
 			}
 
+		case c == '@' && l.atCode():
+			l.scanCode()
+
 		case c == '@' && (isIdentStart(l.peek(1)) || l.peek(1) == '-'):
 			start := l.pos
 			for l.pos++; l.pos < len(l.src) && isIdentPart(l.src[l.pos]); {
@@ -103,6 +106,85 @@ func (l *lexer) run() error {
 
 	l.emit(token.EOF, "")
 	return nil
+}
+
+// CodeNewline stands for a newline inside a code literal that the parser has
+// folded onto one line. It is a control character no stylesheet contains.
+const CodeNewline = '\x01'
+
+// CodeLiteral measures the code literal starting at runes[at] (`@(params) {…}`
+// or `@block {…}`): open and end are the indexes of its braces. Both are -1
+// when there is no literal or no body, end also when the body never closes.
+func CodeLiteral(runes []rune, at int) (open, end int) {
+	i := codeHead(runes, at)
+	if i < 0 {
+		return -1, -1
+	}
+	for i < len(runes) && (runes[i] == ' ' || runes[i] == '\t') {
+		i++
+	}
+	if i >= len(runes) || runes[i] != '{' {
+		return -1, -1
+	}
+	return i, matchClose(runes, i, '{', '}')
+}
+
+// codeHead returns the index after a code literal's head, `@(params)` or
+// `@block`, or -1.
+func codeHead(runes []rune, at int) int {
+	const word = "@block"
+	if at+1 < len(runes) && runes[at+1] == '(' {
+		if end := matchClose(runes, at+1, '(', ')'); end >= 0 {
+			return end + 1
+		}
+		return -1
+	}
+	i := at + len(word)
+	if i <= len(runes) && string(runes[at:i]) == word && (i == len(runes) || !isIdentPart(runes[i])) {
+		return i
+	}
+	return -1
+}
+
+// matchClose returns the index of the bracket closing the one at open,
+// skipping strings, or -1.
+func matchClose(runes []rune, open int, left, right rune) int {
+	depth := 0
+	var quote rune
+	for i := open; i < len(runes); i++ {
+		c := runes[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote || c == CodeNewline || c == '\n' {
+				quote = 0 // strings end with their line
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == left:
+			depth++
+		case c == right:
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func (l *lexer) atCode() bool { return codeHead(l.src, l.pos) >= 0 }
+
+// scanCode emits a code literal as one token. Its text, body included, is
+// parsed by the parser.
+func (l *lexer) scanCode() {
+	start := l.pos
+	l.pos = codeHead(l.src, start)
+	if _, end := CodeLiteral(l.src, start); end >= 0 {
+		l.pos = end + 1
+	}
+	l.toks = append(l.toks, token.Token{Kind: token.CODE, Text: string(l.src[start:l.pos]), Line: l.line, Col: start + 1})
 }
 
 func (l *lexer) scanString() error {

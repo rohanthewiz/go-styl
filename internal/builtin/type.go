@@ -11,8 +11,8 @@ import (
 func init() {
 	register("typeof(value)", typeOf)
 	register("type(value)", typeOf)
-	register("unit(n, unit?)", unit)
-	register("match(pattern, str)", match)
+	register("unit(unit, type?)", unit)
+	register("match(pattern, val)", match)
 	register("light(color)", light)
 	register("dark(color)", dark)
 	register("opposite-position(positions)", oppositePosition)

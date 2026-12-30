@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/rohanthewiz/go-styl/internal/ast"
@@ -64,6 +65,7 @@ type evaluator struct {
 	importing   map[string]bool // absolute paths currently being imported (cycle guard)
 	required    map[string]bool // paths already pulled in by @require (import-once set)
 	depth       int             // current function/mixin call depth
+	calling     []string        // names of the functions and mixins running, as called
 	deps        []string        // resolved paths of every inlined @import, in order
 	customProps map[string]bool // variable names exposed as CSS custom properties
 	rootScope   *Scope          // the stylesheet's root scope (custom props bind here)
@@ -79,6 +81,9 @@ type evaluator struct {
 	// for the source map's sourcesContent (collected only when
 	// opts.SourceMap is set; see sourcemap.go).
 	sources []importedSource
+	// funcNames holds every name a function or mixin was ever defined under,
+	// so that evalWord can skip the scope lookup for ordinary words.
+	funcNames map[string]bool
 }
 
 // execCtx captures where statements emit while a block executes: the active
@@ -305,10 +310,10 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 		}
 		// Transparent mixin call: a declaration whose property names a mixin
 		// in scope invokes it (`border-radius 3px`), list values becoming the
-		// arguments — except the executing mixin's own name, which stays a
+		// arguments — except one that is already running, which stays a
 		// plain property.
-		if s.Property != ctx.mixin {
-			if _, ok := ctx.scope.GetFunc(s.Property); ok {
+		if !slices.Contains(ev.calling, s.Property) {
+			if _, ok := ev.callee(s.Property, ctx.scope); ok {
 				return ev.evalMixinCall(transparentCall(s), ctx)
 			}
 		}
@@ -325,6 +330,9 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 		if _, isObj := value.Deref(v).(*value.Hash); isObj {
 			return fmt.Errorf("property %q: an object is not a CSS value (read a key with obj.key or obj[key])", prop)
 		}
+		if isCode(v) {
+			return fmt.Errorf("property %q: a function or block is not a CSS value", prop)
+		}
 		ctx.rule.Statements = append(ctx.rule.Statements, &css.Statement{
 			Property:  prop,
 			Value:     v.CSS(ev.opts.Pretty),
@@ -337,7 +345,15 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 	case *ast.RuleSet:
 		return ev.evalRuleSet(s, ctx)
 	case *ast.FuncDef:
-		ctx.scope.SetFunc(s.Name, &Closure{Def: s, Scope: ctx.scope, File: ctx.file})
+		cl := &Closure{Def: s, Scope: ctx.scope, File: ctx.file}
+		ctx.scope.SetFunc(s.Name, cl)
+		if ctx.pure {
+			ctx.ret = funcValue(s.Name, cl) // a function that returns a function
+		}
+		if ev.funcNames == nil {
+			ev.funcNames = map[string]bool{}
+		}
+		ev.funcNames[s.Name] = true
 		return nil
 	case *ast.MixinCall:
 		return ev.evalMixinCall(s, ctx)
@@ -374,7 +390,13 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 	case *ast.AtRule:
 		return ev.evalAtRule(s, ctx)
 	case *ast.BlockSlot:
-		child, body, err := ev.blockSlotCtx(ctx)
+		if ctx.pure {
+			// No output to insert a block into, so `{name}` is its value.
+			v, err := ev.evalExpr(s.X, ctx.scope)
+			ctx.ret = v
+			return err
+		}
+		child, body, err := ev.blockSlot(s, ctx)
 		if err != nil {
 			return err
 		}
@@ -511,7 +533,15 @@ func transparentCall(d *ast.Declaration) *ast.MixinCall {
 // evalMixinCall invokes a function/mixin in statement position, emitting its body
 // into the current rule and selector context.
 func (ev *evaluator) evalMixinCall(s *ast.MixinCall, ctx *execCtx) error {
-	cl, ok := ctx.scope.GetFunc(s.Name)
+	if s.Bare && ctx.pure {
+		// A lone word in a function called for its value is that value (`auto`
+		// as the last line), or the variable it names. There is no output for a
+		// mixin to write to.
+		v, err := ev.evalExpr(&ast.Ident{Name: s.Name}, ctx.scope)
+		ctx.ret = v
+		return err
+	}
+	cl, ok := ev.callee(s.Name, ctx.scope)
 	if s.Block != nil {
 		return ev.evalBlockMixinCall(s, cl, ctx)
 	}
@@ -528,19 +558,12 @@ func (ev *evaluator) evalMixinCall(s *ast.MixinCall, ctx *execCtx) error {
 		// Stylus: its value is the implicit return (a function body ending
 		// in `round(n)`), and its error stops compilation (`error('…')`
 		// guarding a mixin's arguments).
-		if isBuiltinName(s.Name) {
-			v, err := ev.evalCall(&ast.Call{Name: s.Name, Args: s.Args}, ctx.scope)
+		if isBuiltinName(builtinAlias(s.Name, ctx.scope)) {
+			v, err := ev.evalCall(&ast.Call{Name: s.Name, Args: s.Args, Names: s.Names}, ctx.scope)
 			if err != nil {
 				return err
 			}
 			ctx.ret = v
-			return nil
-		}
-		// A lone word in a function called for its value is that value
-		// (`auto` as the last line), since there is no output for a mixin to
-		// write to. Elsewhere it can only be a misspelled call.
-		if s.Bare && ctx.pure {
-			ctx.ret = &value.Ident{Name: s.Name}
 			return nil
 		}
 		candidates := ctx.scope.FuncNames()
@@ -559,33 +582,36 @@ func (ev *evaluator) evalMixinCall(s *ast.MixinCall, ctx *execCtx) error {
 	if err != nil {
 		return err
 	}
-	_, err = ev.invoke(cl, args, ctx, nil)
+	if ctx.pure {
+		// In a function called for its value, a call on a line of its own is an
+		// expression like any other: its result may be the function's.
+		ctx.ret, err = ev.invoke(s.Name, cl, args, nil, nil)
+		return err
+	}
+	_, err = ev.invoke(s.Name, cl, args, ctx, nil)
 	return err
-}
-
-// callArgs are the evaluated arguments of a call to a user function or mixin.
-type callArgs struct {
-	items []value.Value
-	comma bool // see ast.MixinCall.CommaArgs
 }
 
 // mixinArgs evaluates a mixin call's arguments.
 func (ev *evaluator) mixinArgs(s *ast.MixinCall, scope *Scope) (callArgs, error) {
-	items, err := ev.evalArgs(s.Args, scope)
-	return callArgs{items: items, comma: s.CommaArgs}, err
+	args, err := ev.evalCallArgs(s.Args, s.Names, scope)
+	args.comma = s.CommaArgs
+	return args, err
 }
 
 // invoke runs a closure's body. emit carries the caller's emission context (rule,
 // selectors, sink, dir) so a mixin's declarations and nested rulesets land in the
 // caller's output; pass nil for a pure function (expression) call. The return
-// value is the body's `return` value, or Null if none. blk is the block a
-// block mixin call passed (see passedBlock), or nil.
-func (ev *evaluator) invoke(cl *Closure, args callArgs, emit *execCtx, blk *passedBlock) (value.Value, error) {
+// value is the body's `return` value, or Null if none. name is what the call
+// called it. blk is the block a block mixin call passed (see passedBlock), or
+// nil.
+func (ev *evaluator) invoke(name string, cl *Closure, args callArgs, emit *execCtx, blk *passedBlock) (value.Value, error) {
 	if ev.depth >= maxCallDepth {
 		return nil, fmt.Errorf("call depth exceeds %d in %q — unbounded recursion?", maxCallDepth, cl.Def.Name)
 	}
 	ev.depth++
-	defer func() { ev.depth-- }()
+	ev.calling = append(ev.calling, name)
+	defer func() { ev.depth--; ev.calling = ev.calling[:len(ev.calling)-1] }()
 
 	fscope := cl.Scope.Child()
 	if err := ev.bindParams(fscope, cl.Def.Params, args); err != nil {
@@ -637,6 +663,9 @@ func (ev *evaluator) invoke(cl *Closure, args callArgs, emit *execCtx, blk *pass
 //	m(a, b = 2px)     m(1px)         arguments is 1px 2px
 //	m()               m(1px, 2px)    arguments is 1px 2px
 //
+// An argument passed by name goes to that parameter, and the others fill the
+// remaining parameters in order. As in Stylus it isn't among `arguments`.
+//
 // `arguments` is bound last, so a default can't refer to it, and it is an
 // ordinary variable: a body may push() to it or rebind it.
 func (ev *evaluator) bindParams(scope *Scope, params []ast.Param, args callArgs) error {
@@ -645,6 +674,10 @@ func (ev *evaluator) bindParams(scope *Scope, params []ast.Param, args callArgs)
 	// slice.
 	all := args.items[:len(args.items):len(args.items)]
 	for _, p := range params {
+		if v, ok := args.take(p.Name); ok {
+			scope.Set(p.Name, v)
+			continue
+		}
 		switch {
 		case p.Rest:
 			var rest []value.Value
@@ -666,6 +699,9 @@ func (ev *evaluator) bindParams(scope *Scope, params []ast.Param, args callArgs)
 		default:
 			scope.Set(p.Name, value.Null{})
 		}
+	}
+	if len(args.named) > 0 {
+		return fmt.Errorf("no parameter named %q", args.named[0].name)
 	}
 	scope.Set("arguments", argList(all, args.comma))
 	return nil
@@ -767,7 +803,18 @@ func (ev *evaluator) evalExpr(e ast.Expr, scope *Scope) (value.Value, error) {
 		if v, ok := scope.Get(x.Name); ok {
 			return v, nil
 		}
-		return &value.Ident{Name: x.Name}, nil
+		return ev.evalWord(x.Name, scope), nil
+	case *ast.FuncLit:
+		file := ev.opts.Filename
+		if ev.cur != nil {
+			file = ev.cur.file
+		}
+		return funcValue(anonFuncName, &Closure{Def: x.Def, Scope: scope, File: file}), nil
+	case *ast.BlockLit:
+		site := ev.callSite()
+		return blockValue(blockLitName, &passedBlock{body: x.Body, scope: scope, file: site.file, dir: site.dir, mixin: site.mixin, outer: site.block}), nil
+	case *ast.Const:
+		return x.Value.(value.Value), nil
 	case *ast.PropRef:
 		return ev.evalPropRef(x)
 	case *ast.Unary:
@@ -1173,18 +1220,24 @@ func colorArith(op string, c *value.Color, r value.Value) (value.Value, error) {
 }
 
 func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
-	args := make([]value.Value, len(c.Args))
-	for i, a := range c.Args {
-		v, err := ev.evalExpr(a, scope)
-		if err != nil {
-			return nil, err
-		}
-		args[i] = v
+	passed, err := ev.evalCallArgs(c.Args, c.Names, scope)
+	if err != nil {
+		return nil, err
 	}
 
 	// User-defined function takes precedence (it can shadow a built-in).
-	if cl, ok := scope.GetFunc(c.Name); ok {
-		return ev.invoke(cl, callArgs{items: args}, nil, nil)
+	if cl, ok := ev.callee(c.Name, scope); ok {
+		return ev.invoke(c.Name, cl, passed, nil, nil)
+	}
+	if name := builtinAlias(c.Name, scope); name != c.Name {
+		c = &ast.Call{Name: name, Args: c.Args, Names: c.Names}
+	}
+	if !isBuiltinName(c.Name) {
+		return ev.literalCall(c, passed)
+	}
+	c, args, err := placeNamed(c, passed)
+	if err != nil {
+		return nil, err
 	}
 
 	// Built-ins that need the evaluator (the call site's selector, scope or
@@ -1196,36 +1249,44 @@ func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
 		return fn(ev, c, args, scope)
 	}
 
-	if fn, ok := builtin.Lookup(c.Name); ok {
-		// Built-ins type-switch on concrete values, so custom-property
-		// wrappers resolve to their compile-time value. (User-defined
-		// functions above receive the wrapper: uses inside their bodies
-		// deref lazily, so emitted declarations keep var(--name).)
-		for i, a := range args {
-			args[i] = value.Deref(a)
-		}
-		if builtin.SpreadsLists[c.Name] {
-			args = spreadLists(args)
-		}
-		v, err := fn(args)
-		if err != nil {
-			return nil, err
-		}
-		// push/pop/shift/unshift also update the list variable they were
-		// given, as in Stylus (see mutateListVar).
-		ev.mutateListVar(c, args, v, scope)
-		return v, nil
-	}
-
-	// Unknown function: pass through as a literal CSS function call,
-	// e.g. translateX(10px) or url(...).
-	sep := ","
-	if ev.opts.Pretty {
-		sep = ", "
-	}
-	parts := make([]string, len(args))
+	// Built-ins type-switch on concrete values, so custom-property wrappers
+	// resolve to their compile-time value. (User-defined functions above
+	// receive the wrapper: uses inside their bodies deref lazily, so emitted
+	// declarations keep var(--name).)
 	for i, a := range args {
-		parts[i] = a.CSS(ev.opts.Pretty)
+		args[i] = value.Deref(a)
+	}
+	if builtin.SpreadsLists[c.Name] {
+		args = spreadLists(args)
+	}
+	fn, _ := builtin.Lookup(c.Name)
+	v, err := fn(args)
+	if err != nil {
+		return nil, err
+	}
+	// push/pop/shift/unshift also update the list variable they were given, as
+	// in Stylus (see mutateListVar).
+	ev.mutateListVar(c, args, v, scope)
+	return v, nil
+}
+
+// literalCall writes a call of an unknown function as CSS, e.g.
+// translateX(10px). An argument with a name keeps it.
+func (ev *evaluator) literalCall(c *ast.Call, args callArgs) (value.Value, error) {
+	sep, colon := ",", ":"
+	if ev.opts.Pretty {
+		sep, colon = ", ", ": "
+	}
+	parts := make([]string, len(c.Args))
+	pos, named := 0, 0
+	for i := range c.Args {
+		if c.Names != nil && c.Names[i] != "" {
+			parts[i] = c.Names[i] + colon + args.named[named].val.CSS(ev.opts.Pretty)
+			named++
+			continue
+		}
+		parts[i] = args.items[pos].CSS(ev.opts.Pretty)
+		pos++
 	}
 	return &value.Ident{Name: c.Name + "(" + strings.Join(parts, sep) + ")"}, nil
 }

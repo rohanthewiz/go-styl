@@ -212,21 +212,37 @@ func parseParams(inner []token.Token, line int) ([]ast.Param, error) {
 }
 
 // parseArgs parses a comma-separated argument list from the tokens between call
-// parentheses. Each argument may itself be a space-separated list.
-func parseArgs(inner []token.Token, line int) ([]ast.Expr, error) {
-	segments := splitTopLevel(inner, token.COMMA)
-	var args []ast.Expr
-	for _, seg := range segments {
+// parentheses. Each argument may itself be a space-separated list, and may be
+// passed by name (`top: 1px`); names is nil when none is (see ast.Call).
+func parseArgs(inner []token.Token, line int) (args []ast.Expr, names []string, err error) {
+	for _, seg := range splitTopLevel(inner, token.COMMA) {
 		if len(seg) == 0 {
 			continue
 		}
+		name := ""
+		if len(seg) > 1 && seg[0].Kind == token.IDENT && seg[1].Kind == token.COLON {
+			name, seg = seg[0].Text, seg[2:]
+		}
 		e, err := parseExpr(seg, line)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		names = addArgName(names, len(args), name)
 		args = append(args, e)
 	}
-	return args, nil
+	return args, names, nil
+}
+
+// addArgName records the name of argument n, making the list only once there is
+// a name to put in it.
+func addArgName(names []string, n int, name string) []string {
+	if name == "" && names == nil {
+		return nil
+	}
+	for len(names) < n {
+		names = append(names, "")
+	}
+	return append(names, name)
 }
 
 // splitTopLevel splits tokens on sep at paren/bracket/brace depth zero (an

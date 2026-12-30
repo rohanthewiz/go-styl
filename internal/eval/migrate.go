@@ -351,7 +351,7 @@ func (m *migrator) execInner(stmt ast.Stmt, mc *mctx) error {
 	case *ast.BlockSlot:
 		// The passed block is walked in place, so its rules nest in the
 		// slot's output node like the mixin body around it.
-		child, body, err := m.ev.blockSlotCtx(mc.ec)
+		child, body, err := m.ev.blockSlot(s, mc.ec)
 		if err != nil {
 			return err
 		}
@@ -593,7 +593,9 @@ func isPureExpr(e ast.Expr) bool {
 // values (booleans, null, objects) stay compile-time only.
 func cssable(v value.Value) bool {
 	switch t := value.Deref(v).(type) {
-	case *value.Number, *value.Color, *value.Str, *value.Ident:
+	case *value.Ident:
+		return t.Ref == nil // not a function or block
+	case *value.Number, *value.Color, *value.Str:
 		return true
 	case *value.SlashList:
 		return cssable(t.L) && cssable(t.R)
@@ -700,8 +702,8 @@ func (m *migrator) decl(s *ast.Declaration, mc *mctx) error {
 	if ec.rule == nil {
 		return fmt.Errorf("property %q must appear inside a selector", s.Property)
 	}
-	if s.Property != ec.mixin {
-		if _, ok := ec.scope.GetFunc(s.Property); ok {
+	if !slices.Contains(m.ev.calling, s.Property) {
+		if _, ok := m.ev.callee(s.Property, ec.scope); ok {
 			return m.mixinCall(transparentCall(s), mc)
 		}
 	}
@@ -753,6 +755,9 @@ func (m *migrator) evalCSS(e ast.Expr, scope *Scope, prop string) (value.Value, 
 	}
 	if _, isObj := value.Deref(v).(*value.Hash); isObj {
 		return nil, "", fmt.Errorf("property %q: an object is not a CSS value (read a key with obj.key or obj[key])", prop)
+	}
+	if isCode(v) {
+		return nil, "", fmt.Errorf("property %q: a function or block is not a CSS value", prop)
 	}
 	return v, v.CSS(true), nil
 }
@@ -986,7 +991,7 @@ func hasPseudoElement(sel string) bool {
 // error paths go to the evaluator.
 func (m *migrator) mixinCall(s *ast.MixinCall, mc *mctx) error {
 	ec := mc.ec
-	cl, ok := ec.scope.GetFunc(s.Name)
+	cl, ok := m.ev.callee(s.Name, ec.scope)
 	if s.Block != nil && !ok {
 		return m.blockMixinCall(s, mc)
 	}
@@ -1005,7 +1010,8 @@ func (m *migrator) mixinCall(s *ast.MixinCall, mc *mctx) error {
 		return fmt.Errorf("call depth exceeds %d in %q — unbounded recursion?", maxCallDepth, cl.Def.Name)
 	}
 	m.ev.depth++
-	defer func() { m.ev.depth-- }()
+	m.ev.calling = append(m.ev.calling, s.Name)
+	defer func() { m.ev.depth--; m.ev.calling = m.ev.calling[:len(m.ev.calling)-1] }()
 
 	fscope := cl.Scope.Child()
 	if err := m.ev.bindParams(fscope, cl.Def.Params, args); err != nil {

@@ -340,11 +340,15 @@ func scanStructural(runes []rune, h scanHandlers) {
 			}
 
 		case c == '{':
-			// Interpolation, object literals (`x = {a: 1}`) and a block
-			// mixin's `{block}` slot are copied verbatim; only a block
-			// brace is structure.
-			if end := matchRuneBrace(runes, i); end >= 0 &&
-				(isInterpBrace(runes, i, end) || isObjectBrace(runes, i) || string(runes[i:end+1]) == "{block}") {
+			// Interpolation, object literals (`x = {a: 1}`), code literals
+			// (`x = @block {…}`) and `{name}` slots are copied verbatim;
+			// only a block brace is structure.
+			end := matchRuneBrace(runes, i)
+			if isCodeBrace(runes, i) {
+				end = matchObjectBrace(runes, i) // its strings may hold braces
+			}
+			if end >= 0 &&
+				(isInterpBrace(runes, i, end) || isObjectBrace(runes, i) || isCodeBrace(runes, i) || isSlotBrace(runes, i, end)) {
 				if h.interp != nil {
 					if h.at != nil {
 						h.at(i)
@@ -388,6 +392,37 @@ func scanStructural(runes []rune, h scanHandlers) {
 			emitText(i, string(c))
 		}
 	}
+}
+
+// isSlotBrace reports whether the `{…}` spanning [open,close] is the slot of a
+// block (`{block}`, `{theme.card}`) rather than a block of one bare word: it
+// holds a name with no blanks and stands alone in its statement.
+func isSlotBrace(runes []rune, open, close int) bool {
+	if close == open+1 {
+		return false
+	}
+	for _, c := range runes[open+1 : close] {
+		if !isGlue(c) && c != '.' && c != '[' && c != ']' || c == '}' {
+			return false
+		}
+	}
+	edge := func(i, step int) bool {
+		for ; i >= 0 && i < len(runes); i += step {
+			switch runes[i] {
+			case ' ', '\t', '\r':
+			case '\n', ';':
+				return true
+			case '{':
+				return step < 0
+			case '}':
+				return true
+			default:
+				return false
+			}
+		}
+		return true
+	}
+	return edge(open-1, -1) && edge(close+1, 1)
 }
 
 // braceEnd returns end if non-negative, else the slice length (used so usesBraces

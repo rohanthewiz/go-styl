@@ -39,8 +39,10 @@ func joinObjectLiterals(src string) string {
 	// swallow the rest of the folded line. stripComments keeps line structure
 	// and the parser drops every comment anyway, so this changes nothing else.
 	runes := []rune(stripComments(src))
+	// Code literals first: their newlines become markers, so the ones left in
+	// an object around them separate its pairs.
+	runes, changed := foldCode(runes)
 	var b strings.Builder
-	changed := false
 	pending := 0 // newlines removed from the current line, re-emitted at its end
 	brackets := 0
 	lineStart := 0

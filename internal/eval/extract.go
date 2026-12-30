@@ -45,6 +45,9 @@ func manifestOf(ev *evaluator, nodes []css.Node) *Manifest {
 		Keyframes: names.Keyframes,
 	}
 	for name, v := range ev.rootScope.vars {
+		if isCode(v) {
+			continue // a function or block has no text to export
+		}
 		m.Vars = append(m.Vars, ManifestVar{Name: name, Value: value.Deref(v).CSS(true)})
 	}
 	sort.Slice(m.Vars, func(i, j int) bool { return m.Vars[i].Name < m.Vars[j].Name })

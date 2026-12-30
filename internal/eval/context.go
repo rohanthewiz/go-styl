@@ -382,7 +382,7 @@ func (ev *evaluator) evalBlockMixinCall(s *ast.MixinCall, cl *Closure, ctx *exec
 		if err != nil {
 			return err
 		}
-		_, err = ev.invoke(cl, args, ctx, newPassedBlock(s.Block, ctx))
+		_, err = ev.invoke(s.Name, cl, args, ctx, newPassedBlock(s.Block, ctx))
 		return err
 	}
 	if s.Name != "prefix-classes" {
@@ -403,30 +403,6 @@ func (ev *evaluator) evalBlockMixinCall(s *ast.MixinCall, cl *Closure, ctx *exec
 	ctx.prefix = prefix
 	defer func() { ctx.prefix = saved }()
 	return ev.execBlock(s.Block, ctx)
-}
-
-// blockSlotCtx resolves a `{block}` executed in ctx: the passed block's body
-// and the context to run it in, which joins the call site's lexical side
-// (scope, file, import dir, enclosing mixin and its block) with the slot's
-// emission side (rule, selectors, sink, media, class prefix). The block gets
-// a child scope, as a ruleset body does, so its assignments stay local.
-//
-// A mixin called without a block (`m()`) sees an empty slot, as in Stylus,
-// so a mixin can take an optional block: body is nil and nothing runs.
-// Outside any mixin Stylus also ignores `{block}`, but there it can only be
-// a mistake, so it is reported.
-func (ev *evaluator) blockSlotCtx(ctx *execCtx) (*execCtx, []ast.Stmt, error) {
-	blk := ctx.block
-	if blk == nil {
-		if ctx.mixin == "" {
-			return nil, nil, fmt.Errorf("{block} is only valid inside a mixin body")
-		}
-		return ctx, nil, nil
-	}
-	child := &execCtx{scope: blk.scope.Child(), file: blk.file, dir: blk.dir, mixin: blk.mixin, block: blk.outer,
-		rule: ctx.rule, parents: ctx.parents, sink: ctx.sink, stack: ctx.stack, media: ctx.media, at: ctx.at, props: ctx.props,
-		prefix: ctx.prefix, propRule: ctx.propRule}
-	return child, blk.body, nil
 }
 
 // prefixClasses inserts prefix after every '.' that begins a class name

@@ -39,7 +39,19 @@ type Str struct {
 }
 
 // Ident is a bare keyword such as `blue`, `solid`, or `flex`.
-type Ident struct{ Name string }
+//
+// Ref is set when the word stands for code: the name of a mixin or function,
+// or a block. It belongs to the evaluator, and Kind is the type name it gives
+// the value. Everything else treats such a word like any other.
+type Ident struct {
+	Name string
+	Ref  any
+	Kind string
+}
+
+// Absent is the Ref of a word for a block that wasn't passed. It is false as a
+// condition.
+var Absent = new(struct{ _ byte })
 
 // Bool is a boolean value.
 type Bool struct{ Val bool }
@@ -143,7 +155,12 @@ func (s *Str) CSS(pretty bool) string {
 
 // --- Ident ---
 
-func (i *Ident) TypeName() string       { return "ident" }
+func (i *Ident) TypeName() string {
+	if i.Kind != "" {
+		return i.Kind
+	}
+	return "ident"
+}
 func (i *Ident) String() string         { return i.Name }
 func (i *Ident) CSS(pretty bool) string { return i.Name }
 

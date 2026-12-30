@@ -20,6 +20,7 @@ import (
 //	unary      := ("-" | "!" | "+") unary | primary
 //	primary    := operand ("[" value "]" | "." IDENT)*   // subscripts, members
 //	operand    := NUMBER | COLOR | STRING | "@" name | IDENT ["(" args ")"] | "(" value ")"
+//	            | "@(" params ")" "{" … "}" | "@block" "{" … "}"   // code literals
 //	            | "{" [pair ((","|";") pair)*] "}"      // object literal
 //	pair       := (IDENT | STRING) ":" spaceList
 //
@@ -378,16 +379,19 @@ func (p *exprParser) parseOperand() (ast.Expr, error) {
 		// A call requires the '(' glued to the identifier (CSS function-token
 		// rule): `gutter (x)` is a space list, `gutter(x)` is a call.
 		if p.cur().Kind == token.LPAREN && !p.cur().SpaceBefore {
-			args, err := p.parseArgs()
+			args, names, err := p.parseArgs()
 			if err != nil {
 				return nil, err
 			}
-			return &ast.Call{Name: t.Text, Args: args}, nil
+			return &ast.Call{Name: t.Text, Args: args, Names: names}, nil
 		}
 		return &ast.Ident{Name: t.Text}, nil
 	case token.AMP:
 		p.next()
 		return &ast.Ident{Name: "&"}, nil
+	case token.CODE:
+		p.next()
+		return parseCode(t, p.line)
 	case token.AT:
 		p.next()
 		return &ast.PropRef{Name: t.Text[1:]}, nil
@@ -415,22 +419,28 @@ func (p *exprParser) parseOperand() (ast.Expr, error) {
 }
 
 // parseArgs parses a parenthesized, comma-separated argument list. The opening
-// '(' is the current token. Each argument may itself be a space-separated list.
-func (p *exprParser) parseArgs() ([]ast.Expr, error) {
+// '(' is the current token. Each argument may itself be a space-separated list,
+// and may be passed by name (`alpha: 0.5`); names is nil when none is.
+func (p *exprParser) parseArgs() (args []ast.Expr, names []string, err error) {
 	p.next() // consume '('
 	p.depth++
 	p.callDepth++
 	defer func() { p.depth--; p.callDepth-- }()
-	var args []ast.Expr
 	if p.cur().Kind == token.RPAREN {
 		p.next()
-		return args, nil
+		return nil, nil, nil
 	}
 	for {
+		name := ""
+		if p.cur().Kind == token.IDENT && p.toks[p.pos+1].Kind == token.COLON {
+			name = p.next().Text
+			p.next()
+		}
 		arg, err := p.parseSpaceList()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		names = addArgName(names, len(args), name)
 		args = append(args, arg)
 		if p.cur().Kind == token.COMMA {
 			p.next()
@@ -439,17 +449,17 @@ func (p *exprParser) parseArgs() ([]ast.Expr, error) {
 		break
 	}
 	if p.cur().Kind != token.RPAREN {
-		return nil, diag.Errorf(p.line, 0, "expected ')' or ',' in argument list")
+		return nil, nil, diag.Errorf(p.line, 0, "expected ')' or ',' in argument list")
 	}
 	p.next()
-	return args, nil
+	return args, names, nil
 }
 
 // startsTerm reports whether a token can begin a primary expression (used to
 // detect juxtaposition for space-separated lists).
 func startsTerm(k token.Kind) bool {
 	switch k {
-	case token.NUMBER, token.COLOR, token.STRING, token.IDENT, token.LPAREN, token.AMP, token.LBRACE, token.AT:
+	case token.NUMBER, token.COLOR, token.STRING, token.IDENT, token.LPAREN, token.AMP, token.LBRACE, token.AT, token.CODE:
 		return true
 	}
 	return false

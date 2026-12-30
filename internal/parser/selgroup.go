@@ -99,8 +99,8 @@ func isRuleSetHeader(ln *line) bool {
 		return false
 	}
 	text := ln.text
-	if strings.HasPrefix(text, "@") {
-		return false
+	if strings.HasPrefix(text, "@") || hasTopLevelAssign(text) {
+		return false // an at-rule, or `name =` over a block value
 	}
 	for _, kw := range []string{"if", "unless", "else", "for"} {
 		if wordPrefix(text, kw) {
