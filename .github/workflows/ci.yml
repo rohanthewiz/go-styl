@@ -24,6 +24,30 @@ jobs:
       - name: Unit tests
         run: go test -count=1 ./...
 
+  # A job of its own: the race detector makes the tests several times slower,
+  # and this way it runs beside them.
+  race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Unit tests with the race detector
+        run: go test -race -count=1 ./...
+
+  staticcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # Pinned, so a new release of the linter can't fail an unrelated push.
+      # It is the newest that runs on go.mod's Go version.
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...
+
   # Differential tests vs the reference Node.js stylus compiler: this repo's
   # corpus, and the test suite of the stylus repo itself (fetched, pinned by
   # checksum). Each compares compressed output and enforces a baseline file

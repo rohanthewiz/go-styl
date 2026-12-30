@@ -33,19 +33,14 @@ session's attempt to compile cema's stylesheets with go-styl.
 
 ## Open
 
-N-053 to N-065 come from running go-styl over the test suite that ships with
-Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
-cases matched after N-052. "Silent" means the sheet compiles without an error
-to different CSS. Every example below was checked against the reference.
-
-- **N-069** · raised `2026-1230-0223-go-styl-word-operators` · value low
-  Release and CI. `v0.2.0` is about 60 commits behind `main`; tag a new version.
-  CI runs neither `staticcheck` nor `go test -race`; both are clean today.
+The upstream suite (`TestUpstreamSuite` in `difftest/`) is at 231 of 339. "Silent"
+means the sheet compiles without an error to different CSS.
 
 - **N-070** · raised `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix` · value low
   A missing required argument is silent: `m(a, b)` called as `m(1)` binds `b`
   to null. Stylus stops with `argument "b" required for m(a, b)`. An error
-  could break sheets written for go-styl that rely on it.
+  could break sheets written for go-styl that rely on it, so whether to add it
+  is the user's call.
 
 - **N-072** · raised `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax` · value low
   The rest of the upstream suite. The cases still in
@@ -95,6 +90,12 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-069** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1523-go-styl-n067-n068-n069-readme-cli-release`
+  CI runs `go test -race` and `staticcheck` (pinned to 2025.1.1, the newest that
+  runs on go.mod's Go 1.23) as jobs of their own, beside the tests. Tagged
+  `v0.3.0`. `styl -version` and `styl-lsp -version` report the version the go
+  command records in the binary (`internal/version`), so tagging needs no edit.
 
 - **N-068** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1523-go-styl-n067-n068-n069-readme-cli-release`
   `styl` reads stdin (`-`, or anything piped in), takes `-I <dir>` (also in `gen`

@@ -87,10 +87,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"strings"
 
 	styl "github.com/rohanthewiz/go-styl"
+	"github.com/rohanthewiz/go-styl/internal/version"
 )
 
 func main() {
@@ -185,7 +185,7 @@ func runCompile(args []string, std stdio) int {
 		compress  bool
 		merge     bool
 		sourcemap bool
-		version   bool
+		showVer   bool
 		common    compileFlags
 		cssVars   []string
 	)
@@ -194,7 +194,7 @@ func runCompile(args []string, std stdio) int {
 	fs.BoolVar(&compress, "compress", false, "compressed output")
 	fs.BoolVar(&merge, "merge", false, "merge duplicate rule bodies into selector groups")
 	fs.BoolVar(&sourcemap, "sourcemap", false, "emit a source map next to the output (requires -o)")
-	fs.BoolVar(&version, "version", false, "print the version and exit")
+	fs.BoolVar(&showVer, "version", false, "print the version and exit")
 	common.register(fs)
 	fs.Func("cssvar", "expose a root-level variable as a CSS custom property (repeatable)", func(s string) error {
 		if s == "" {
@@ -206,8 +206,8 @@ func runCompile(args []string, std stdio) int {
 	if status, ok := parseFlags(fs, args); !ok {
 		return status
 	}
-	if version {
-		fmt.Fprintln(std.out, "styl", versionString())
+	if showVer {
+		fmt.Fprintln(std.out, "styl", version.String())
 		return 0
 	}
 
@@ -343,34 +343,6 @@ func outputPaths(inputs []string, out string) ([]string, error) {
 		paths[i] = filepath.Join(out, name)
 	}
 	return paths, nil
-}
-
-// versionString describes the build: the module version of an installed
-// binary, or the commit of one built from a checkout.
-func versionString() string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return "(unknown version)"
-	}
-	setting := func(key string) string {
-		for _, s := range info.Settings {
-			if s.Key == key {
-				return s.Value
-			}
-		}
-		return ""
-	}
-	v := info.Main.Version
-	if v == "" || v == "(devel)" {
-		v = "(devel)"
-		if rev := setting("vcs.revision"); rev != "" {
-			v += " " + rev[:min(12, len(rev))]
-			if setting("vcs.modified") == "true" {
-				v += "+changes"
-			}
-		}
-	}
-	return v + " " + info.GoVersion
 }
 
 // writeOutput writes an output file, first creating any missing parent

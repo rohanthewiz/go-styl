@@ -30,14 +30,15 @@ import (
 	"os"
 
 	"github.com/rohanthewiz/go-styl/internal/lsp"
+	"github.com/rohanthewiz/go-styl/internal/version"
 )
 
 func main() {
 	logPath := flag.String("log", "", "append server logs to this file (default stderr)")
-	version := flag.Bool("version", false, "print the version and exit")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
-	if *version {
-		fmt.Println("styl-lsp", lsp.Version)
+	if *showVersion {
+		fmt.Println("styl-lsp", version.String())
 		return
 	}
 

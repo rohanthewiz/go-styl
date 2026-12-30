@@ -12,10 +12,8 @@ import (
 
 	"github.com/rohanthewiz/go-styl/internal/eval"
 	"github.com/rohanthewiz/go-styl/internal/parser"
+	"github.com/rohanthewiz/go-styl/internal/version"
 )
-
-// Version is reported to clients in serverInfo.
-const Version = "0.1.0"
 
 // document is one open text document.
 type document struct {
@@ -257,7 +255,7 @@ func (s *Server) initialize() any {
 			"documentFormattingProvider": true,
 			"colorProvider":              true,
 		},
-		"serverInfo": map[string]any{"name": "styl-lsp", "version": Version},
+		"serverInfo": map[string]any{"name": "styl-lsp", "version": version.String()},
 	}
 }
 
