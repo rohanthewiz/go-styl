@@ -38,12 +38,6 @@ Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
 
-- **N-060** · raised `2026-1230-0223-go-styl-word-operators` · value medium
-  Unit and string operands. Silent: `1s + 500ms` is `501s` (Stylus `1.5s`),
-  `10mm + 1cm` is `11mm`, and `1cm > 5mm` is false. `value.convertUnit`
-  already does the conversion for `==`. `'b' > 'a'` is an error. A list as a
-  condition is always true; Stylus tests its first item (`if f 1`).
-
 - **N-061** · raised `2026-1230-0223-go-styl-word-operators` · value low
   Keyword arguments (`m(b: 1px, a: 2px)`), functions passed as arguments, and
   anonymous functions (`@(n) { … }`). All are errors today.
@@ -126,6 +120,21 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-060** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1450-go-styl-n058-n059-n060-operators-lookup-units`
+  Operands follow Stylus's coercions (`arith` in `eval.go`, `value.Arith`,
+  `value.Compare`). Related units convert, a percentage added to another unit
+  takes that part of it (`10px + 50%` is `15px`), a string counts as the number
+  it starts with, a color takes `%` as lightness and `deg` as hue, and strings,
+  words and colors compare as text.
+  - `if` and `unless` judge a list by its first item, and so does the left of
+    `and`; `!`, `or` and `?` call any non-empty list true. `unless` is now
+    `CondBranch.Negate` rather than a NOT around the condition, since the two
+    differ for lists.
+  - Deliberate differences (README): a word plus a number is an error
+    (`gpa10px` in Stylus), and a range keeps its unit.
+  - `operands_test.go`, `difftest/corpus/operands.styl`. Upstream suite
+    176 → 180.
 
 - **N-059** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1450-go-styl-n058-n059-n060-operators-lookup-units`
   `@width` in a value (`ast.PropRef`, `internal/eval/propref.go`). Each rule

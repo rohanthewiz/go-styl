@@ -271,7 +271,14 @@ z = 2 ** 10           // 1024
 operands still evaluate) — parenthesize to divide: `margin (h / 2) w`.
 Assignments, conditions, and call arguments always divide.
 
-Colors do channel-wise arithmetic with colors and numbers:
+Related units convert (`1s + 500ms` is `1.5s`, `1cm > 5mm`); a percentage added to
+or subtracted from another unit takes that part of it (`10px + 50%` is `15px`).
+A string counts as the number it starts with (`5 + '3px'` is 8, `n + '%'` makes a
+percentage). Strings and words compare alphabetically. As an `if` condition a list
+is judged by its first item.
+
+Colors do channel-wise arithmetic with colors and numbers; `%` changes the
+lightness and `deg` the hue (`#369 + 10%`):
 
 ```stylus
 color #111 + #222     // #333 (clamped at #fff)

@@ -1083,7 +1083,7 @@ func (m *migrator) ifStmt(s *ast.If, mc *mctx) error {
 		if err != nil {
 			return err
 		}
-		if value.Truthy(cond) {
+		if value.TruthyFirst(cond) != br.Negate {
 			body = br.Body
 			break
 		}

@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/rohanthewiz/go-styl/internal/ast"
-	"github.com/rohanthewiz/go-styl/internal/token"
 )
 
 // Postfix control flow: a one-line statement followed by its condition or
@@ -176,11 +175,8 @@ func parsePostfix(ln *line, head string, mods []postfixMod) (ast.Stmt, error) {
 		if err != nil {
 			return nil, err
 		}
-		if m.word == "unless" {
-			cond = &ast.Unary{Op: token.NOT, X: cond}
-		}
 		body = []ast.Stmt{&ast.If{
-			Branches: []ast.CondBranch{{Cond: cond, Body: body}},
+			Branches: []ast.CondBranch{{Cond: cond, Negate: m.word == "unless", Body: body}},
 			Line:     ln.srcLine, Col: ln.srcCol,
 		}}
 	}

@@ -14,7 +14,8 @@ Under active development -- consider this Alpha. The compiler currently supports
 - Indentation-based nesting with `&` parent references and pseudo-class attachment
 - Compile-time **variables** (inlined, with lexical scoping) and `?=` conditional
   assignment. A name may contain `$` (`$size = 10px`), which is part of the name
-- Unit-aware **arithmetic** (`+ - * / %`) and comparisons
+- Unit-aware **arithmetic** (`+ - * / %`) and comparisons: `1s + 500ms` is
+  `1.5s`, `10px + 50%` is `15px`, `1cm > 5mm`, `#369 + 10%` is lighter
 - **Property lookup**: `@width` is the value of the `width` set in the same rule,
   or in the nearest enclosing one (`margin-left -(@width / 2)`)
 - **Choice**: `cond ? a : b`, where each branch may be a list
@@ -973,6 +974,10 @@ CSS, go-styl chooses differently on purpose:
 - **A `;` inside parentheses is kept** in both syntaxes
   (`url(data:image/png;base64,…)`); Stylus fails to parse an unquoted data
   URI.
+- **A word and a number don't add up.** `gpa + 10px`, with `gpa` misspelled, is
+  an error; Stylus prints `gpa10px`. A word joins a string or another word
+  (`icon- + name`) as in Stylus.
+- **Ranges keep their unit.** `1px..3px` is `1px 2px 3px`; Stylus gives `1 2 3`.
 - **`!important` belongs to the declaration.** In
   `color x ? red : blue !important` both colors get it; Stylus only gives it to
   the last branch. `border-color @color` takes the color without the

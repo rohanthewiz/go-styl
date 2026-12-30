@@ -1,0 +1,27 @@
+// Arithmetic and comparison across units and types.
+name = 'home'
+flags = false true
+
+.a
+  transition-duration 1s + 500ms
+  width 10mm + 1cm
+  height 1in - 12.7mm
+  margin 10px + 50% 10px - 10%
+  padding 5 + '3px' 2 * '3'
+  left 20 + '%'
+  icon icon- + name
+  color red + 5
+  border-color #369 + 10% #369 - 10% #369 + 30deg
+  outline-color 5 + #111
+
+.b
+  a 1cm > 5mm
+  b 'b' > 'a'
+  c 5 > '3'
+  d 1kHz >= 1000Hz
+  if flags
+    e first
+  unless flags
+    f first
+  g flags ? list : none
+  h 1 if flags

@@ -7,7 +7,6 @@
 # Notes starting with "diff" or "go-error" are generated and refreshed on each
 # rewrite; any other note was written by hand and is kept.
 difftest/upstream/cases/arithmetic.color.styl go-error 2:1: hsl() expects 3 argument(s), got 1
-difftest/upstream/cases/arithmetic.styl diff
 difftest/upstream/cases/arithmetic.unary.styl go-error 4:3: unexpected character "~"
 difftest/upstream/cases/atblock.styl go-error 34:5: expected a property declaration, got "}"
 difftest/upstream/cases/atrules.styl go-error 17:5: property "color" must appear inside a selector
@@ -51,7 +50,7 @@ difftest/upstream/cases/bifs.type.styl diff
 difftest/upstream/cases/bifs.url.styl diff
 difftest/upstream/cases/bifs.use.styl go-error 1:1: use() loads a JavaScript plugin, which go-styl cannot run (pass Go values in with Options.Globals instead)
 difftest/upstream/cases/casting.styl go-error 6:3: unexpected end of expression
-difftest/upstream/cases/coercion.styl go-error 2:3: cannot apply "+" to unit and string
+difftest/upstream/cases/coercion.styl deliberate: joining a word and a number (bar + 10px) is an error in go-styl, since the word is most likely a misspelled variable
 difftest/upstream/cases/colors.styl diff
 difftest/upstream/cases/comments.styl diff
 difftest/upstream/cases/compress.comments.styl diff
@@ -120,7 +119,7 @@ difftest/upstream/cases/operators.complex.styl go-error 3:3: property "foo" must
 difftest/upstream/cases/operators.equality.styl go-error 36:3: unexpected ")" in expression
 difftest/upstream/cases/operators.in.styl diff
 difftest/upstream/cases/operators.precedence.styl diff
-difftest/upstream/cases/operators.styl go-error 99:3: cannot compare unit and string
+difftest/upstream/cases/operators.styl diff
 difftest/upstream/cases/operators.subscript.assign.styl go-error 2:1: cannot set key "0" on list "1 2": only object keys can be assigned
 difftest/upstream/cases/operators.subscript.range.styl go-error 13:3: unexpected ")" in expression
 difftest/upstream/cases/operators.subscript.styl go-error 2:3: unexpected ")" in expression
@@ -131,7 +130,6 @@ difftest/upstream/cases/parent.styl diff
 difftest/upstream/cases/parse.styl go-error 8:1: undefined mixin "body{}"
 difftest/upstream/cases/properties.styl go-error 22:3: expected a property declaration, got ")"
 difftest/upstream/cases/property-access.siblings.styl diff
-difftest/upstream/cases/property-access.styl go-error 19:3: cannot apply "+" to ident and unit
 difftest/upstream/cases/regression.1182.styl go-error 8:5: unexpected "=" in expression
 difftest/upstream/cases/regression.1206.styl go-error 2:3: invalid hex color "#000FFFA"
 difftest/upstream/cases/regression.1214.styl go-error 2:3: unexpected ")" in expression
@@ -141,12 +139,10 @@ difftest/upstream/cases/regression.156.styl go-error 2:3: undefined mixin "mixin
 difftest/upstream/cases/regression.1572.styl go-error 7:5: undefined mixin "{declaration}"
 difftest/upstream/cases/regression.1623.styl go-error 41:17: expected a property declaration, got "*width: calcColumnWidth(i, grid-old-ie-delta)"
 difftest/upstream/cases/regression.212.styl go-error 8:3: unexpected ":" in expression
-difftest/upstream/cases/regression.220.styl go-error 3:3: cannot apply "+" to ident and string
 difftest/upstream/cases/regression.248.compressed.styl diff
 difftest/upstream/cases/regression.252.styl diff
 difftest/upstream/cases/regression.267.styl diff
 difftest/upstream/cases/regression.270.styl diff
-difftest/upstream/cases/regression.274.styl go-error 8:3: cannot compare color and color
 difftest/upstream/cases/regression.388.styl diff
 difftest/upstream/cases/regression.432.styl diff
 difftest/upstream/cases/regression.440.styl go-error 5:16: expected a property declaration, got ": raz"

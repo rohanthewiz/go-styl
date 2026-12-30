@@ -64,9 +64,21 @@ func ParseColor(text string) (*Color, error) {
 }
 
 // Arith applies a binary arithmetic operator (one of + - * ** / %) to two
-// numbers, with Stylus-style unit coercion: the non-empty unit wins; if both
-// are present and differ, the left operand's unit is kept.
+// numbers, with Stylus's unit rules. The result has the left operand's unit,
+// or the right one's when the left has none, and the right side is brought to
+// the left one's unit first:
+//
+//	1s + 500ms      1.5s     related units convert (lengths other than px,
+//	                         times, frequencies)
+//	10px + 50%      15px     adding or subtracting a percentage takes that
+//	                         part of the left side
+//	10px + 1em      11px     anything else is added as it stands
 func Arith(op string, a, b *Number) (*Number, error) {
+	if b.Unit == "%" && a.Unit != "%" && (op == "+" || op == "-") {
+		b = &Number{Num: a.Num * b.Num / 100, Unit: b.Unit}
+	} else {
+		b = &Number{Num: convertUnit(b, a.Unit), Unit: b.Unit}
+	}
 	var r float64
 	switch op {
 	case "+":

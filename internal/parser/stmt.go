@@ -50,7 +50,7 @@ func parseConds(lines []*line, i int) (ast.Stmt, int, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		ifStmt.Branches = append(ifStmt.Branches, ast.CondBranch{Cond: &ast.Unary{Op: token.NOT, X: cond}, Body: body})
+		ifStmt.Branches = append(ifStmt.Branches, ast.CondBranch{Cond: cond, Negate: true, Body: body})
 	}
 
 	i++

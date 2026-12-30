@@ -91,10 +91,12 @@ type MixinCall struct {
 	Line, Col int // 1-based source position
 }
 
-// CondBranch is one `if`/`else if` arm: a condition and the body to run if true.
+// CondBranch is one `if`/`else if` arm: a condition and the body to run if true
+// (if false, when Negate is set, for `unless`).
 type CondBranch struct {
-	Cond Expr
-	Body []Stmt
+	Cond   Expr
+	Negate bool
+	Body   []Stmt
 }
 
 // If is an if/else-if/else chain. Else is the final else body (nil if absent).

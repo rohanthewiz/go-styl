@@ -460,7 +460,7 @@ func (ev *evaluator) evalIf(s *ast.If, ctx *execCtx) error {
 		if err != nil {
 			return err
 		}
-		if value.Truthy(cond) {
+		if value.TruthyFirst(cond) != br.Negate {
 			return ev.execBlock(br.Body, ctx)
 		}
 	}
@@ -1011,7 +1011,10 @@ func (ev *evaluator) evalBinary(b *ast.Binary, scope *Scope) (value.Value, error
 	// `x is defined and x > 5` would otherwise fail comparing an undefined x.
 	if b.Op == token.AND || b.Op == token.OR {
 		l = value.Deref(l)
-		if value.Truthy(l) == (b.Op == token.OR) {
+		if b.Op == token.AND && !value.TruthyFirst(l) {
+			return value.First(l), nil
+		}
+		if b.Op == token.OR && value.Truthy(l) {
 			return l, nil
 		}
 		r, err := ev.evalExpr(b.R, scope)
@@ -1071,15 +1074,7 @@ func (ev *evaluator) evalBinary(b *ast.Binary, scope *Scope) (value.Value, error
 
 	switch b.Op {
 	case token.PLUS, token.MINUS, token.STAR, token.POW, token.SLASH, token.PERCENT:
-		ln, lok := l.(*value.Number)
-		rn, rok := r.(*value.Number)
-		if lok && rok {
-			return value.Arith(opText(b.Op), ln, rn)
-		}
-		if lc, isColor := l.(*value.Color); isColor {
-			return value.ColorArith(opText(b.Op), lc, r)
-		}
-		return nil, fmt.Errorf("cannot apply %q to %s and %s", opText(b.Op), l.TypeName(), r.TypeName())
+		return arith(opText(b.Op), l, r)
 	case token.DOTDOT, token.ELLIPSIS:
 		return evalRange(b.Op, l, r)
 	case token.IN:
@@ -1089,7 +1084,8 @@ func (ev *evaluator) evalBinary(b *ast.Binary, scope *Scope) (value.Value, error
 	case token.NEQ:
 		return &value.Bool{Val: !value.Equal(l, r)}, nil
 	case token.LT, token.GT, token.LE, token.GE:
-		return ev.compareNumbers(b.Op, l, r)
+		res, err := value.Compare(opText(b.Op), l, r)
+		return &value.Bool{Val: res}, err
 	case token.ISA:
 		return ev.isA(l, r, scope)
 	default:
@@ -1097,24 +1093,83 @@ func (ev *evaluator) evalBinary(b *ast.Binary, scope *Scope) (value.Value, error
 	}
 }
 
-func (ev *evaluator) compareNumbers(op token.Kind, l, r value.Value) (value.Value, error) {
-	ln, lok := l.(*value.Number)
-	rn, rok := r.(*value.Number)
-	if !lok || !rok {
-		return nil, fmt.Errorf("cannot compare %s and %s", l.TypeName(), r.TypeName())
+// arith applies an arithmetic operator to two values. The left one decides, as
+// in Stylus:
+//
+//	number   a number; a string that starts with one ("3px" is 3, and "%" makes
+//	         a percentage: 5 + "%"); a color, with the sides swapped
+//	color    see colorArith
+//	word     `+` joins a word or string to it: icon- + name
+//
+// (A string on the left has been handled by evalBinary.) Stylus also joins a
+// number to a word, so a misspelled variable in `gpa + 10px` gives gpa10px;
+// here that is an error.
+func arith(op string, l, r value.Value) (value.Value, error) {
+	switch a := l.(type) {
+	case *value.Number:
+		switch b := r.(type) {
+		case *value.Number:
+			return value.Arith(op, a, b)
+		case *value.Str:
+			if b.Val == "%" {
+				return value.Arith(op, a, &value.Number{Unit: "%"})
+			}
+			if n, ok := value.AsNumber(b, ""); ok {
+				return value.Arith(op, a, &value.Number{Num: n})
+			}
+		}
+		if c, ok := asColor(r); ok {
+			return colorArith(op, c, a)
+		}
+	default:
+		if c, ok := asColor(l); ok {
+			return colorArith(op, c, r)
+		}
+		if id, ok := l.(*value.Ident); ok && op == "+" {
+			switch r.(type) {
+			case *value.Ident, *value.Str:
+				return &value.Ident{Name: id.Name + concatText(r)}, nil
+			}
+		}
 	}
-	var res bool
-	switch op {
-	case token.LT:
-		res = ln.Num < rn.Num
-	case token.GT:
-		res = ln.Num > rn.Num
-	case token.LE:
-		res = ln.Num <= rn.Num
-	case token.GE:
-		res = ln.Num >= rn.Num
+	return nil, fmt.Errorf("cannot apply %q to %s and %s", op, l.TypeName(), r.TypeName())
+}
+
+// asColor returns v as a color when it is one or names one (`red`).
+func asColor(v value.Value) (*value.Color, bool) {
+	switch t := v.(type) {
+	case *value.Color:
+		return t, true
+	case *value.Ident:
+		return value.LookupNamedColor(t.Name)
 	}
-	return &value.Bool{Val: res}, nil
+	return nil, false
+}
+
+// colorArith applies an operator to a color. Adding or subtracting a
+// percentage changes the lightness, and an angle the hue; everything else
+// works channel by channel (value.ColorArith).
+func colorArith(op string, c *value.Color, r value.Value) (value.Value, error) {
+	if n, ok := r.(*value.Number); ok && (op == "+" || op == "-") {
+		name := ""
+		switch n.Unit {
+		case "%":
+			name = "lighten"
+		case "deg":
+			name = "spin"
+		}
+		if name != "" {
+			if op == "-" {
+				n = &value.Number{Num: -n.Num, Unit: n.Unit}
+			}
+			fn, _ := builtin.Lookup(name)
+			return fn([]value.Value{c, n})
+		}
+	}
+	if rc, ok := asColor(r); ok {
+		r = rc
+	}
+	return value.ColorArith(op, c, r)
 }
 
 func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
@@ -1234,6 +1289,14 @@ func opText(k token.Kind) string {
 		return "/"
 	case token.PERCENT:
 		return "%"
+	case token.LT:
+		return "<"
+	case token.GT:
+		return ">"
+	case token.LE:
+		return "<="
+	case token.GE:
+		return ">="
 	}
 	return "?"
 }
