@@ -894,12 +894,22 @@ missing features, and reference-stylus failures — are cataloged with notes in
 it fails when an unlisted file diverges *and* when a listed file starts
 matching, so the score only moves up. CI runs it on every push.
 
+A second test does the same with the test suite of the Stylus repository
+itself (0.64.0, 339 cases that don't need a JavaScript-only setting), with its
+own ratchet file,
+[`difftest/upstream_known_diffs.txt`](difftest/upstream_known_diffs.txt). The
+corpus above shows that supported features stay correct; this suite wasn't
+written with go-styl in mind, so its score is the measure of how much of
+Stylus is covered. Most cases combine several features, so one gap fails
+many of them.
+
 ```sh
 npm install --prefix difftest   # once: fetches the reference compiler
-go test -v ./difftest           # prints the compatibility score
+./difftest/fetch_upstream.sh    # once: fetches the upstream test suite
+go test -v ./difftest           # prints both compatibility scores
 ```
 
-(The test skips itself when node or the stylus package is absent.)
+(Each test skips itself when node, the stylus package or the suite is absent.)
 
 ### Extensions
 

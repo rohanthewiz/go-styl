@@ -33,10 +33,10 @@ session's attempt to compile cema's stylesheets with go-styl.
 
 ## Open
 
-N-053 to N-066 come from running go-styl over the test suite that ships with
-Stylus 0.64 (`test/cases` in the stylus repo): 132 of 339 applicable cases
-match after N-052. "Silent" means the sheet compiles without an error to
-different CSS. Every example below was checked against the reference.
+N-053 to N-065 come from running go-styl over the test suite that ships with
+Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
+cases matched after N-052. "Silent" means the sheet compiles without an error
+to different CSS. Every example below was checked against the reference.
 
 - **N-053** · raised `2026-1230-0223-go-styl-word-operators` · value medium
   Postfix `if` / `unless` / `for`. Silent: `color red if x` prints
@@ -109,14 +109,6 @@ different CSS. Every example below was checked against the reference.
   color `color` and a list `list`, where Stylus says `rgba`/`hsla` and the
   first item's type, so `type(c) is 'rgba'` is false (`c is a 'rgba'` works).
 
-- **N-066** · raised `2026-1230-0223-go-styl-word-operators` · value medium
-  Run the upstream suite in `difftest/`. The current corpus was written
-  alongside the compiler, so its score (26/37) says little about real sheets.
-  Fetch the pinned 0.64.0 tarball in CI rather than vendoring it, keep a
-  known-diffs file for the ratchet, and skip the cases that need JS-only
-  settings (`include css`, `prefix`, `hoist atrules`, the url resolver).
-  Worth doing early, so N-053 to N-065 are measured.
-
 - **N-067** · raised `2026-1230-0223-go-styl-word-operators` · value low
   README corrections. "Two limits apply" under `styl migrate` says comments
   are dropped and imports always merge into one file; N-043 and N-044 fixed
@@ -161,6 +153,16 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-066** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix`
+  The test suite of the stylus repo runs in `difftest/`.
+  `fetch_upstream.sh` downloads the 0.64.0 source, checks it against a pinned
+  checksum and unpacks the cases into `difftest/upstream/` (git-ignored).
+  `TestUpstreamSuite` compiles the 339 applicable cases with both compilers
+  under the include paths upstream's runner uses, and holds the result against
+  its own ratchet file, `upstream_known_diffs.txt` (generated notes are
+  refreshed, hand-written ones kept). CI fetches and runs it. Starting score:
+  132/339, the number N-052's throwaway harness gave.
 
 - **N-052** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-0223-go-styl-word-operators`
   Word operators: `is`, `isnt`, `is not`, `and`, `or`, `not`, `is a`,

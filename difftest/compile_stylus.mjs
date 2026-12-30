@@ -1,6 +1,7 @@
 // Compiles a batch of .styl files with the reference (npm) Stylus compiler.
-// Reads a JSON array [{id, path}] on stdin; writes {id: {css} | {error}} on
-// stdout. One process for the whole corpus keeps the differential test fast.
+// Reads a JSON array [{id, path, include}] on stdin (include: extra @import
+// directories, optional); writes {id: {css} | {error}} on stdout. One process
+// for the whole corpus keeps the differential test fast.
 import { readFileSync } from 'node:fs'
 import stylus from 'stylus'
 
@@ -24,13 +25,14 @@ for (const f of files) {
     continue
   }
   try {
-    stylus(src)
+    const style = stylus(src)
       .set('filename', f.path)
       .set('compress', true)
-      .render((err, css) => {
-        out[f.id] = err ? { error: String(err.message || err) } : { css }
-        done()
-      })
+    for (const dir of f.include || []) style.include(dir)
+    style.render((err, css) => {
+      out[f.id] = err ? { error: String(err.message || err) } : { css }
+      done()
+    })
   } catch (e) {
     out[f.id] = { error: String(e.message || e) }
     done()

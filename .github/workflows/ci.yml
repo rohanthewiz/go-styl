@@ -24,10 +24,12 @@ jobs:
       - name: Unit tests
         run: go test -count=1 ./...
 
-  # Differential test vs the reference Node.js stylus compiler. Compares
-  # compressed output over the corpus and enforces difftest/known_diffs.txt:
-  # fails on any new divergence AND on any known diff that starts matching
-  # (remove its line to ratchet the compatibility score up).
+  # Differential tests vs the reference Node.js stylus compiler: this repo's
+  # corpus, and the test suite of the stylus repo itself (fetched, pinned by
+  # checksum). Each compares compressed output and enforces a baseline file
+  # (difftest/known_diffs.txt, difftest/upstream_known_diffs.txt): it fails on
+  # any new divergence AND on any known diff that starts matching (remove its
+  # line to ratchet the compatibility score up).
   difftest:
     runs-on: ubuntu-latest
     steps:
@@ -41,5 +43,7 @@ jobs:
       - name: Install reference stylus
         run: npm ci --no-audit --no-fund
         working-directory: difftest
-      - name: Differential test (compatibility score in log)
-        run: go test -count=1 -v -run TestDifferential ./difftest
+      - name: Fetch the upstream stylus test suite
+        run: ./difftest/fetch_upstream.sh
+      - name: Differential tests (compatibility scores in log)
+        run: go test -count=1 -v ./difftest

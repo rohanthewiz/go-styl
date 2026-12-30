@@ -39,3 +39,4 @@ _testmain.go
 
 # Differential test tooling
 difftest/node_modules/
+difftest/upstream/
