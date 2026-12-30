@@ -1,0 +1,36 @@
+// Postfix if / unless / for on every kind of one-line statement.
+dark = true
+gap = 4px unless gap is defined
+
+m(n = 1px)
+  top n
+
+size(n)
+  return big if n > 5
+  return small if n > 0
+  none
+
+truthy(v)
+  yes if v == 1 or v == 'yes'
+
+.a
+  color red if dark
+  margin 0 unless dark
+  padding gap !important if dark and gap > 2
+  width i for i in 1px 2px
+  height i if i > 1 for i in 1 2 3
+  m() if dark
+  m(i) for i in 2px 3px if dark
+  content "x if y"
+
+.b
+  a size(9)
+  b size(2)
+  c size(0)
+  d truthy('yes') is yes
+  e truthy(2) is null
+
+.c {
+  color: blue unless dark;
+  top: i for i in 1 2; left: 0
+}

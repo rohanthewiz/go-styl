@@ -12,7 +12,7 @@ difftest/upstream/cases/arithmetic.unary.styl go-error 4:3: unexpected character
 difftest/upstream/cases/atblock.styl go-error 34:5: expected a property declaration, got "}"
 difftest/upstream/cases/atrules.styl go-error 17:5: property "color" must appear inside a selector
 difftest/upstream/cases/atscope.styl diff
-difftest/upstream/cases/bifs.add-property.styl go-error 6:3: cannot set key "i" on null "": only object keys can be assigned
+difftest/upstream/cases/bifs.add-property.styl go-error 86:4: undefined mixin "bar"
 difftest/upstream/cases/bifs.blend.styl go-error 10:3: blend() argument 1 must be a color, got ident
 difftest/upstream/cases/bifs.cache.at-media.styl go-error 2:3: undefined block mixin "cache"
 difftest/upstream/cases/bifs.cache.samename.styl go-error 2:3: undefined block mixin "cache"
@@ -64,7 +64,6 @@ difftest/upstream/cases/css.functions.single-line.styl go-error 2:1: property "l
 difftest/upstream/cases/css.keyframes.styl diff
 difftest/upstream/cases/css.selector.interpolation.styl go-error 48:12: expected a property declaration, got ": bar"
 difftest/upstream/cases/css.whitespace.styl go-error 35:1: undefined mixin "body{padding: 5px;}"
-difftest/upstream/cases/dumb.styl diff
 difftest/upstream/cases/eol-escape.styl go-error 3:8: unexpected character "\\"
 difftest/upstream/cases/escape.styl go-error 3:3: unexpected character "\\"
 difftest/upstream/cases/extend.block-level.styl diff
@@ -77,9 +76,7 @@ difftest/upstream/cases/extend.with.optional.styl diff
 difftest/upstream/cases/extend.with.parent.reference.styl diff
 difftest/upstream/cases/extend.with.placeholders.styl go-error 105:3: unexpected character "$"
 difftest/upstream/cases/fontface.styl diff
-difftest/upstream/cases/for.complex.styl go-error 34:5: undefined mixin "null"
 difftest/upstream/cases/for.function.styl go-error 5:5: unexpected "=" in expression
-difftest/upstream/cases/for.postfix.styl diff
 difftest/upstream/cases/for.styl go-error 38:5: expected ')' or ',' in argument list
 difftest/upstream/cases/function.arguments.styl go-error 5:5: cannot apply "+" to unit and ident
 difftest/upstream/cases/functions.anonymous.styl go-error 11:3: expected a property declaration, got "})"
@@ -94,7 +91,7 @@ difftest/upstream/cases/functions.nested-calls.styl go-error 3:3: property "a" m
 difftest/upstream/cases/functions.nested.styl go-error 5:3: property "a" must appear inside a selector
 difftest/upstream/cases/functions.property.styl diff
 difftest/upstream/cases/functions.return.each.styl go-error 6:7: unexpected "=" in expression
-difftest/upstream/cases/functions.return.styl go-error 8:5: undefined mixin "no"
+difftest/upstream/cases/functions.return.styl go-error 11:3: undefined mixin "yes"
 difftest/upstream/cases/functions.styl go-error 29:5: unexpected character "?"
 difftest/upstream/cases/functions.url.styl diff
 difftest/upstream/cases/functions.variable.ident.styl go-error 8:3: undefined mixin "size-function"
@@ -103,7 +100,6 @@ difftest/upstream/cases/hack.star.styl go-error 1:19: expected a property declar
 difftest/upstream/cases/if.else.styl go-error 37:3: "if foo" requires an indented block
 difftest/upstream/cases/if.mixin.styl go-error 27:3: unexpected character "$"
 difftest/upstream/cases/if.postfix.styl go-error 88:3: unexpected ")" in expression
-difftest/upstream/cases/if.styl go-error 56:5: undefined mixin "yes"
 difftest/upstream/cases/import.basic.styl diff
 difftest/upstream/cases/import.clone.styl go-error 2:3: @import "name": file not found
 difftest/upstream/cases/import.comments.styl diff
@@ -113,7 +109,7 @@ difftest/upstream/cases/import.lookup.styl go-error difftest/upstream/cases/impo
 difftest/upstream/cases/import.mixins.transparent.styl diff
 difftest/upstream/cases/import.namespace.styl diff
 difftest/upstream/cases/import.ordering.styl go-error 7:1: @import "dir + \"/two\"": file not found
-difftest/upstream/cases/interpolation.properties.styl go-error 27:3: undefined mixin "{var}"
+difftest/upstream/cases/interpolation.properties.styl diff
 difftest/upstream/cases/introspection.styl go-error 6:5: property "got" must appear inside a selector
 difftest/upstream/cases/is.a.obj.operator.styl go-error 8:5: property "a" must appear inside a selector
 difftest/upstream/cases/keyframes.fabrication.defaults.styl diff
@@ -126,7 +122,6 @@ difftest/upstream/cases/literal.styl diff
 difftest/upstream/cases/media.bubble.styl go-error 105:7: unexpected character "@"
 difftest/upstream/cases/media.complex.styl go-error 47:3: unexpected character "."
 difftest/upstream/cases/media.styl go-error 22:3: "if false" requires an indented block
-difftest/upstream/cases/mixin.order.conditional.styl diff
 difftest/upstream/cases/mixin.pass-keyword-args.styl go-error 3:3: unexpected ":" in expression
 difftest/upstream/cases/mixins.complex.styl diff
 difftest/upstream/cases/mixins.nested.selectors.styl go-error 18:5: unexpected "=" in expression
@@ -169,7 +164,7 @@ difftest/upstream/cases/regression.1277.styl go-error 2:1: unexpected character 
 difftest/upstream/cases/regression.139.styl go-error 13:5: unexpected character "?"
 difftest/upstream/cases/regression.142.styl go-error 11:3: expected a property declaration, got ":nth-child(2)"
 difftest/upstream/cases/regression.156.styl go-error 2:3: undefined mixin "mixin" (did you mean "min"?)
-difftest/upstream/cases/regression.1571.styl go-error 11:3: property "error" must appear inside a selector
+difftest/upstream/cases/regression.1571.styl diff
 difftest/upstream/cases/regression.1572.styl go-error 2:3: unexpected character "?"
 difftest/upstream/cases/regression.1623.styl go-error 15:1: unexpected character "?"
 difftest/upstream/cases/regression.1727.styl diff
@@ -180,7 +175,7 @@ difftest/upstream/cases/regression.248.compressed.styl diff
 difftest/upstream/cases/regression.252.styl go-error 4:1: unexpected character "$"
 difftest/upstream/cases/regression.267.styl diff
 difftest/upstream/cases/regression.270.styl diff
-difftest/upstream/cases/regression.272.styl go-error 3:3: undefined mixin "arguments"
+difftest/upstream/cases/regression.272.styl diff
 difftest/upstream/cases/regression.274.styl go-error 13:3: unexpected character "?"
 difftest/upstream/cases/regression.2820.styl go-error 2:1: unexpected character "$"
 difftest/upstream/cases/regression.388.styl diff
@@ -193,7 +188,6 @@ difftest/upstream/cases/regression.498.styl diff
 difftest/upstream/cases/regression.499.styl diff
 difftest/upstream/cases/regression.503.styl diff
 difftest/upstream/cases/regression.504.styl diff
-difftest/upstream/cases/regression.535.styl diff
 difftest/upstream/cases/regression.747.styl diff
 difftest/upstream/cases/regression.819.styl diff
 difftest/upstream/cases/regression.839.styl go-error 4:5: unexpected end of expression

@@ -38,12 +38,6 @@ Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
 
-- **N-053** · raised `2026-1230-0223-go-styl-word-operators` · value medium
-  Postfix `if` / `unless` / `for`. Silent: `color red if x` prints
-  `color: red if true`, `width i for i in 1 2 3` prints the words, and
-  `return a if a > 5` returns them. After a mixin call (`m() if x`) it is an
-  error. `styl migrate` inherits all of it.
-
 - **N-054** · raised `2026-1230-0223-go-styl-word-operators` · value medium
   `arguments` in a mixin or function. Silent: `box-shadow arguments` prints
   the word. Also silent: a rest parameter prints with commas
@@ -153,6 +147,21 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-053** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix`
+  Postfix `if` / `unless` / `for` on any one-line statement: declarations,
+  assignments, calls, `return`, implicit returns, `@import`, `@charset`,
+  `@extend`. `internal/parser/postfix.go` cuts the modifiers off the line
+  before it is classified and wraps the statement in ordinary `If`/`For`
+  nodes (the last modifier outermost), so migrate and the language server
+  needed nothing. On a one-line function they apply to the body. `styl fmt`
+  respells the statement inside. `if(` straight after a property stays a
+  value, for CSS's `if()`.
+  - Found on the way: `true`, `false` or `null` alone on a line, and a plain
+    word as the last line of a function called for its value, were
+    "undefined mixin" errors. They are the return value now.
+  - `difftest/corpus/postfix.styl` matches stylus 0.64; `postfix_test.go`
+    covers the differences. Upstream suite 132 → 138.
 
 - **N-066** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix`
   The test suite of the stylus repo runs in `difftest/`.

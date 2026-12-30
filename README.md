@@ -22,7 +22,9 @@ Under active development -- consider this Alpha. The compiler currently supports
   `white == #fff` are all true
 - Comma and space **value lists**, with indexing (`list[0]`, `list[-1]`,
   `list[0..1]`)
-- **Control flow**: `if` / `else if` / `else` / `unless`, and `for … in` loops
+- **Control flow**: `if` / `else if` / `else` / `unless`, and `for … in` loops,
+  as blocks or after a one-line statement (`color red if dark`,
+  `return a unless b`, `m(i) for i in 1..3`)
 - User-defined **functions** (return values) and **mixins** (emit declarations/rules),
   with default and rest (`args…`) parameters, in single-line and block forms.
   **Block mixins**: `+m(args)` followed by an indented body passes that body
@@ -946,6 +948,9 @@ CSS, go-styl chooses differently on purpose:
   reports `undefined mixin "sermon"` (with a did-you-mean hint when a close
   name exists). This catches typos and dead calls; delete the call or define
   the mixin.
+- **A postfix condition on a bare mixin name calls the mixin.** `clearfix if x`
+  is `clearfix() if x`; Stylus prints nothing for it. `@extend .a if x` works
+  too, and is a syntax error in Stylus.
 - **Backslash-escaped quotes stay inside a string** (`'it\'s'`); Stylus
   fails to parse them.
 - **A `;` inside parentheses is kept** in both syntaxes

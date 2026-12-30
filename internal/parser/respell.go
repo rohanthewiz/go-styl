@@ -113,12 +113,22 @@ func respellEdits(src string) []lineEdit {
 	walk(sheet.Statements)
 
 	// only returns the single statement on line i, if its line can be
-	// respelled at all.
+	// respelled at all. A statement with postfix modifiers (`x: 1 if a`)
+	// parses to an If or For around it at the same position; the statement
+	// inside is the one whose spelling the line shows.
 	only := func(i int) ast.Stmt {
-		if lines[i].kind != lkContent || len(byLine[i]) != 1 {
+		if lines[i].kind != lkContent || len(byLine[i]) == 0 {
 			return nil
 		}
-		return byLine[i][0]
+		s := byLine[i][0]
+		for n := 1; n < len(byLine[i]); n++ {
+			inner := postfixBody(s)
+			if inner == nil || inner != byLine[i][n] {
+				return nil
+			}
+			s = inner
+		}
+		return s
 	}
 
 	// The file's declaration form in indentation syntax.
@@ -204,6 +214,28 @@ func stmtBodies(s ast.Stmt) [][]ast.Stmt {
 		return out
 	}
 	return nil
+}
+
+// postfixBody returns the statement a postfix If or For wraps, or nil when s is
+// not one. Only the postfix form puts the body at its own position.
+func postfixBody(s ast.Stmt) ast.Stmt {
+	var body []ast.Stmt
+	switch n := s.(type) {
+	case *ast.If:
+		if len(n.Branches) == 1 && n.Else == nil {
+			body = n.Branches[0].Body
+		}
+	case *ast.For:
+		body = n.Body
+	}
+	if len(body) != 1 {
+		return nil
+	}
+	line, col := ast.Pos(s)
+	if l, c := ast.Pos(body[0]); l != line || c != col {
+		return nil
+	}
+	return body[0]
 }
 
 // respellStmt respells one statement's code (the line without indentation

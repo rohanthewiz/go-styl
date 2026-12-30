@@ -108,6 +108,9 @@ type execCtx struct {
 	// call, so the canonical `border-radius(n)` / `border-radius n` mixin
 	// pattern does not recurse (stylus behaves the same).
 	mixin string
+	// pure marks the body of a function called in an expression, whose
+	// result is its return value. Nothing it runs can emit CSS.
+	pure bool
 
 	// The fields below describe where the block sits, for the context
 	// built-ins. A function or mixin body inherits them from its call site,
@@ -567,6 +570,13 @@ func (ev *evaluator) evalMixinCall(s *ast.MixinCall, ctx *execCtx) error {
 			ctx.ret = v
 			return nil
 		}
+		// A lone word in a function called for its value is that value
+		// (`auto` as the last line), since there is no output for a mixin to
+		// write to. Elsewhere it can only be a misspelled call.
+		if s.Bare && ctx.pure {
+			ctx.ret = &value.Ident{Name: s.Name}
+			return nil
+		}
 		candidates := ctx.scope.FuncNames()
 		for name := range builtin.Registry {
 			candidates = append(candidates, name)
@@ -628,6 +638,7 @@ func (ev *evaluator) invoke(cl *Closure, args []value.Value, emit *execCtx, blk 
 		// sink so emission never dereferences a nil pointer.
 		var scratch []css.Node
 		fctx.sink = &scratch
+		fctx.pure = true
 	}
 	if err := ev.execBlock(cl.Def.Body, fctx); err != nil {
 		return nil, err

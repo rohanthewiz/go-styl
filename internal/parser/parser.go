@@ -278,6 +278,12 @@ func parseLine(ln *line) (ast.Stmt, error) {
 
 	// --- Leaf lines ---
 
+	// A trailing `if`, `unless` or `for` applies to the whole statement, so it
+	// comes off before the statement is classified.
+	if head, mods := splitPostfix(text); mods != nil {
+		return parsePostfix(ln, head, mods)
+	}
+
 	// @extend / @extends <selector-or-$placeholder>
 	if wordPrefix(text, "@extend") || wordPrefix(text, "@extends") {
 		kw := "@extend"
@@ -376,9 +382,15 @@ func parseLine(ln *line) (ast.Stmt, error) {
 		return &ast.FuncDef{Name: name, Params: params, Body: []ast.Stmt{&ast.Return{Value: val, Line: ln.srcLine, Col: ln.srcCol}}, Line: ln.srcLine, Col: ln.srcCol}, nil
 	}
 
-	// Bare mixin call: a single identifier on its own line.
+	// A single identifier on its own line: a literal is a value (a function's
+	// implicit return), anything else a bare mixin call.
 	if len(toks) == 2 && toks[0].Kind == token.IDENT && toks[1].Kind == token.EOF {
-		return &ast.MixinCall{Name: toks[0].Text, Line: ln.srcLine, Col: ln.srcCol}, nil
+		switch name := toks[0].Text; name {
+		case "true", "false", "null":
+			return &ast.ExprStmt{X: &ast.Ident{Name: name}, Line: ln.srcLine, Col: ln.srcCol}, nil
+		default:
+			return &ast.MixinCall{Name: name, Bare: true, Line: ln.srcLine, Col: ln.srcCol}, nil
+		}
 	}
 
 	// Mixin call: name(args) consuming the whole line.

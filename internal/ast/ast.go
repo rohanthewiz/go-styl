@@ -76,7 +76,11 @@ type MixinCall struct {
 	// Block is the indented body passed to a block mixin call
 	// (`+prefix-classes('ui-')` or a user `+m(args)` followed by nested
 	// statements), nil otherwise. A user mixin runs it at its `{block}`.
-	Block     []Stmt
+	Block []Stmt
+	// Bare marks a lone name (`clearfix`), written with neither a '+' nor
+	// parentheses. In a function's body such a line may be its return value
+	// instead: a variable, or a plain word (`auto`).
+	Bare      bool
 	Line, Col int // 1-based source position
 }
 

@@ -92,11 +92,24 @@ func condExpr(text string, line int) (ast.Expr, error) {
 	return parseExpr(toks, line)
 }
 
-// parseFor parses a `for val in expr` or `for val, index in expr` header (the
-// line must have an indented body). As in reference Stylus, the first variable
-// is the element and the optional second is its index.
+// parseFor parses a `for val in expr` or `for val, index in expr` line and its
+// indented body.
 func parseFor(ln *line) (ast.Stmt, error) {
-	toks, err := lexLine(ln.text[len("for"):], ln.srcLine)
+	f, err := forHeader(ln.text[len("for"):], ln)
+	if err != nil {
+		return nil, err
+	}
+	if f.Body, err = parseBlock(ln.children); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// forHeader parses what follows the word `for`, in a block or a postfix loop,
+// into a For without a body. As in reference Stylus, the first variable is the
+// element and the optional second is its index.
+func forHeader(text string, ln *line) (*ast.For, error) {
+	toks, err := lexLine(text, ln.srcLine)
 	if err != nil {
 		return nil, err
 	}
@@ -129,12 +142,7 @@ func parseFor(ln *line) (ast.Stmt, error) {
 		return nil, err
 	}
 
-	body, err := parseBlock(ln.children)
-	if err != nil {
-		return nil, err
-	}
-
-	f := &ast.For{Iterable: iter, Body: body, Line: ln.srcLine, Col: ln.srcCol}
+	f := &ast.For{Iterable: iter, Line: ln.srcLine, Col: ln.srcCol}
 	switch len(vars) {
 	case 1:
 		f.Value = vars[0]
