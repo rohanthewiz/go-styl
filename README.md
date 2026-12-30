@@ -12,7 +12,8 @@ Under active development -- consider this Alpha. The compiler currently supports
 
 - Both the **indentation syntax** and the CSS-like **brace/semicolon syntax**
 - Indentation-based nesting with `&` parent references and pseudo-class attachment
-- Compile-time **variables** (inlined, with lexical scoping) and `?=` conditional assignment
+- Compile-time **variables** (inlined, with lexical scoping) and `?=` conditional
+  assignment. A name may contain `$` (`$size = 10px`), which is part of the name
 - Unit-aware **arithmetic** (`+ - * / %`) and comparisons
 - **Logic**, as symbols or words: `==`/`is`, `!=`/`isnt`/`is not`, `&&`/`and`,
   `||`/`or`, `!`/`not`, `in`/`not in`, `is a` (`x is a 'unit'`) and
@@ -967,6 +968,9 @@ CSS, go-styl chooses differently on purpose:
 - **A `;` inside parentheses is kept** in both syntaxes
   (`url(data:image/png;base64,…)`); Stylus fails to parse an unquoted data
   URI.
+- **`-$size` negates.** Stylus reads it as a name of its own and prints
+  `-$size`. A plain name keeps Stylus's reading: `-size` is the word `-size`,
+  since CSS has such words (`-webkit-box`); write `-(size)` or `$size`.
 - **A nested `@media` is never lost.** Stylus joins it with the outer one and
   drops the pairs its rules call impossible, which includes some that can match:
   `screen` inside `all`, or `(color)` inside `not print`. go-styl joins those

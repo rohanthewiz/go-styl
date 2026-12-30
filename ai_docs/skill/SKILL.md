@@ -218,7 +218,8 @@ The `:` after a property and trailing `;` are always optional in indentation mod
 
 ## 3. Variables and assignment
 
-Variables are bare names (no `$` prefix — `$` is reserved for placeholders).
+A name may contain `$` (`$size = 10px`); `$size` and `size` are different
+variables. As a selector, `$name` is a placeholder (section 10).
 
 ```stylus
 base = 16px

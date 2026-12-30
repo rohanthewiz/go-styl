@@ -393,10 +393,17 @@ var oneCharOps = map[rune]token.Kind{
 	'}': token.RBRACE,
 }
 
-func isIdentStart(c rune) bool  { return isIdentLetter(c) || c == '_' }
+// isIdentStart and isIdentPart follow Stylus's identifiers: a '$' may stand
+// anywhere in one (`$size`, `a$b`). It is part of the name, so `$size` and
+// `size` are different variables.
+//
+// A name can't start with `-$`, though Stylus reads `-$size` as one. No CSS
+// identifier has a '$' in it, so that could only print broken CSS; here it is
+// the negation it looks like (see run).
+func isIdentStart(c rune) bool  { return isIdentLetter(c) || c == '_' || c == '$' }
 func isIdentLetter(c rune) bool { return unicode.IsLetter(c) }
 func isIdentPart(c rune) bool {
-	return unicode.IsLetter(c) || unicode.IsDigit(c) || c == '_' || c == '-'
+	return unicode.IsLetter(c) || unicode.IsDigit(c) || c == '_' || c == '-' || c == '$'
 }
 
 func isHex(c rune) bool {

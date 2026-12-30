@@ -63,7 +63,8 @@ type Options struct {
 	// Uses that must compute at compile time — arithmetic, comparisons,
 	// built-in function arguments, {interpolation}, and media queries — fall
 	// back to the variable's compile-time value. Names are emitted verbatim
-	// after "--", so they should be valid CSS identifiers.
+	// after "--", so they should be valid CSS identifiers. A leading '$' is
+	// dropped: list "$brand" to expose $brand as --brand.
 	CustomProperties []string
 	// Filename is the source path, used in error messages and to derive BaseDir.
 	Filename string

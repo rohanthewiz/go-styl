@@ -38,12 +38,6 @@ Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
 
-- **N-057** · raised `2026-1230-0223-go-styl-word-operators` · value medium
-  `$name` variables. The lexer rejects `$` in expressions, so `$c = red` is an
-  error. The most common gap in the suite (28 failing files use it).
-  Placeholder selectors (`$ph` with `@extend`) already work and must keep
-  working.
-
 - **N-058** · raised `2026-1230-0223-go-styl-word-operators` · value medium
   Ternary `x ? a : b`, and `+=` `-=` `*=` `/=` `%=`. All are errors today.
   `atObjectLiteral` in the lexer relies on there being no ternary (a bare `:`
@@ -141,6 +135,18 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-057** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1443-go-styl-n055-n056-n057-extend-media-dollar-vars`
+  `$` is an identifier character in the lexer, so `$name` works for
+  variables, parameters, functions, mixins, loop variables and object keys,
+  and as a selector it is still a placeholder (stacked ones too:
+  `$a` over `$b`). `$size` and `size` are different names.
+  - `-$size` negates (deliberate difference, README): Stylus reads one name
+    and prints it, and no CSS identifier has a `$`.
+  - A variable exposed with `CustomProperties` drops the `$`: `$brand` is
+    `--brand`, as migrate already did.
+  - `dollar_test.go`, `internal/lsp` `TestDollarNames`,
+    `difftest/corpus/dollar-names.styl`. Upstream suite 156 → 162.
 
 - **N-056** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1443-go-styl-n055-n056-n057-extend-media-dollar-vars`
   `internal/eval/media.go`. A variable can hold a whole query (`@media mq`,

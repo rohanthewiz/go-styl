@@ -118,12 +118,12 @@ function stylLine(t, opens, st) {
   if ((m = /^(-{0,2}[A-Za-z_$][-\w$]*)(\s*)(\?=|:=|\+=|-=|\*=|\/=|=(?!=))/.exec(t)))
     return span('t-var', m[1]) + m[2] + span('t-op', m[3]) + value(t.slice(m[0].length), st);
   if (opens || /\{\s*$/.test(t) || /,\s*$/.test(t)) {
-    if ((m = /^(-{0,2}[A-Za-z_][-\w]*)\(/.exec(t)))
+    if ((m = /^(-{0,2}[A-Za-z_$][-\w$]*)\(/.exec(t)))
       return span('t-fn', m[1]) + value(t.slice(m[1].length), st);
     return selector(t, st);
   }
-  if (/^[.#&>+~*\[:$}]/.test(t)) return selector(t, st);
-  if ((m = /^(-{0,2}[A-Za-z_][-\w]*)\(/.exec(t)))       // mixin call
+  if (/^(?:[.#&>+~*\[:}]|\$[-\w$]*$)/.test(t)) return selector(t, st);
+  if ((m = /^(-{0,2}[A-Za-z_$][-\w$]*)\(/.exec(t)))     // mixin call
     return span('t-fn', m[1]) + value(t.slice(m[1].length), st);
   if ((m = /^((?:\{[^}]*\}|[-\w$])+)(\s*:?\s*)/.exec(t)))
     return property(m[1]) + m[2] + value(t.slice(m[0].length), st);

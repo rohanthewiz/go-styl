@@ -1,6 +1,8 @@
 package eval
 
 import (
+	"strings"
+
 	"github.com/rohanthewiz/go-styl/internal/css"
 	"github.com/rohanthewiz/go-styl/internal/value"
 )
@@ -13,8 +15,13 @@ func (ev *evaluator) wrapVar(name string, scope *Scope, v value.Value) value.Val
 	if scope != ev.rootScope || !ev.customProps[name] {
 		return v
 	}
-	return &value.Var{Name: name, Inner: value.Deref(v)}
+	return &value.Var{Name: propName(name), Inner: value.Deref(v)}
 }
+
+// propName is the custom property name of a variable, without the leading
+// `--`. A `$` prefix is dropped (`$brand` is --brand): it isn't allowed in a
+// CSS identifier.
+func propName(name string) string { return strings.TrimPrefix(name, "$") }
 
 // customPropsRule builds the :root rule declaring each exposed variable as a
 // CSS custom property, in Options.CustomProperties order. Returns nil when
@@ -31,7 +38,7 @@ func (ev *evaluator) customPropsRule() *css.Rule {
 			continue
 		}
 		rule.Statements = append(rule.Statements, &css.Statement{
-			Property: "--" + name,
+			Property: "--" + propName(name),
 			Value:    value.Deref(v).CSS(ev.opts.Pretty),
 			Pos:      css.Pos{Line: 1, Col: 1},
 		})

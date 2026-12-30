@@ -120,7 +120,7 @@ func isRuleSetHeader(ln *line) bool {
 //
 //   - a leading combinator or selector sigil: `.a`, `#id`, `&:hover`,
 //     `> .a`, `+ .b`, `~ .c`, `[type=text]`, `:hover`, `*`
-//   - a bare identifier: `a`, `input`
+//   - a bare identifier or placeholder: `a`, `input`, `$box`
 //   - an identifier glued to a class, id, attribute, or pseudo part:
 //     `a.b`, `a#c`, `input[x]`, `a::before`, `td:nth-child(1)`, `a:hover`
 //
@@ -144,13 +144,18 @@ func looksLikeSelectorLine(text string) bool {
 		return len(text) == 1 || !isLetterByte(text[1])
 	}
 
-	if !isLetterByte(text[0]) {
+	if !isLetterByte(text[0]) && text[0] != '$' {
 		return false
 	}
 	// Leading identifier.
 	i := 0
 	for i < len(text) && isIdentByte(text[i]) {
 		i++
+	}
+	if text[0] == '$' {
+		// A lone `$name` is a placeholder. Anything glued to it is more
+		// likely an object member (`$theme.bg`) than a selector.
+		return i == len(text)
 	}
 	ident := text[:i]
 	if i == len(text) {
@@ -240,5 +245,5 @@ func hasTopLevelAssign(text string) bool {
 func isDigitByte(c byte) bool  { return c >= '0' && c <= '9' }
 func isLetterByte(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 func isIdentByte(c byte) bool {
-	return isLetterByte(c) || isDigitByte(c) || c == '_' || c == '-'
+	return isLetterByte(c) || isDigitByte(c) || c == '_' || c == '-' || c == '$'
 }

@@ -296,3 +296,19 @@ func TestTransparentMixinUse(t *testing.T) {
 		t.Errorf("function uses: %s", got)
 	}
 }
+
+// TestDollarNames: a `$` is part of a name for every feature that finds names
+// in the text: references, rename and the unused-variable check.
+func TestDollarNames(t *testing.T) {
+	c := newClient(t)
+	uri := "file:///dollar.styl"
+	diags := c.open(uri, "$w = 1px\n.a\n  $x = $w\n  width $x -$w\n  $unused = 1\n")
+	if len(diags) != 1 || !strings.Contains(diags[0].Message, "$unused is never used") {
+		t.Errorf("diagnostics: %+v", diags)
+	}
+	var locs []Location
+	json.Unmarshal(c.call("textDocument/references", refsReq(uri, 3, 12, true)), &locs)
+	if got := spans(locs); got != "dollar.styl:0:0-2 dollar.styl:2:7-9 dollar.styl:3:12-14" {
+		t.Errorf("references of $w: %s", got)
+	}
+}

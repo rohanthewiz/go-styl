@@ -30,6 +30,7 @@ func FuzzCompile(f *testing.F) {
 	}
 	for _, s := range []string{
 		"a\n  b: c\n",
+		"$x = 1\n$f($y, $z...)\n  -$y * $x\n$p\n  a b\n.c\n  $l = $x\n  d $f($l) \"{$x}\"\n  $p\n    e f\n  @extend .c $p\n",
 		"a { b: c }",
 		"x = {y}\n",
 		"a\n  width calc(100% - {g})\n",

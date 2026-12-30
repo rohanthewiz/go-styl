@@ -1,0 +1,37 @@
+// `$` in the names of variables, functions, mixins and parameters.
+$color = #c00
+$gap ?= 4px
+$sizes = {small: 1px, large: 9px}
+
+$double($n)
+  $n * 2
+
+$inset($sides...)
+  padding $sides
+
+$box
+  border 1px solid $color
+
+.a
+  @extend $box
+  color $color
+  margin $gap $double($gap)
+  top $sizes.large - $gap
+  $inset(1px, 2px)
+  $inset 3px 4px
+
+for $side, $i in top left
+  .m-{$side}
+    margin-{$side} $gap * $i
+
+if $gap is a 'unit' and $color is defined
+  .b
+    left $gap
+
+.c {
+  $local = $gap + 1;
+  right: $local;
+  @media (min-width: $gap) {
+    bottom: $local
+  }
+}
