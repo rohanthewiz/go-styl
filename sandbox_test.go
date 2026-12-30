@@ -293,3 +293,44 @@ func TestSandboxSelfReferentialObject(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestSandboxFiles: the built-ins that read files follow the rules of @import.
+// json() used to read from the OS filesystem in a sandbox with no FS.
+func TestSandboxFiles(t *testing.T) {
+	dir := t.TempDir()
+	secret := filepath.Join(dir, "secret.json")
+	if err := os.WriteFile(secret, []byte(`{"secret": "leaked"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := func(p, opts string) string {
+		return "json('" + filepath.ToSlash(p) + "'" + opts + ")\n.a\n  p secret\n"
+	}
+
+	for name, c := range map[string]struct {
+		src  string
+		opts styl.Options
+	}{
+		"no FS, absolute path": {src(secret, ""), styl.Options{Sandbox: &styl.Sandbox{}}},
+		"no FS, relative path": {src("secret.json", ""), styl.Options{BaseDir: dir, Sandbox: &styl.Sandbox{}}},
+		// `optional` must not turn the refusal into a way to probe for files.
+		"no FS, optional": {src(secret, ", {optional: true}"), styl.Options{Sandbox: &styl.Sandbox{}}},
+		"not allowed": {src("private/t.json", ""), styl.Options{
+			FS:      fstest.MapFS{"private/t.json": {Data: []byte(`{"secret": 1}`)}},
+			Sandbox: &styl.Sandbox{AllowImport: func(p string) bool { return strings.HasPrefix(p, "shared/") }}}},
+		"over the source budget": {src("t.json", ""), styl.Options{
+			FS:      fstest.MapFS{"t.json": {Data: []byte(`{"secret": "` + strings.Repeat("x", 5000) + `"}`)}},
+			Sandbox: &styl.Sandbox{MaxSourceBytes: 1000}}},
+	} {
+		out, err := styl.Compile(c.src, c.opts)
+		if !errors.Is(err, styl.ErrLimit) {
+			t.Errorf("%s: got %q, %v; want ErrLimit", name, out, err)
+		}
+	}
+
+	out, err := styl.Compile(src("shared/t.json", ""), styl.Options{
+		FS:      fstest.MapFS{"shared/t.json": {Data: []byte(`{"secret": "fine"}`)}},
+		Sandbox: &styl.Sandbox{AllowImport: func(p string) bool { return strings.HasPrefix(p, "shared/") }}})
+	if err != nil || out != ".a{p:fine}" {
+		t.Errorf("allowed file: got %q, %v", out, err)
+	}
+}

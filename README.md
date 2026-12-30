@@ -281,8 +281,8 @@ if errors.Is(err, styl.ErrLimit) {
 
 | Limit | Default | Stops |
 |---|---|---|
-| no OS filesystem | — | `@import` and `CompileFile` read only `Options.FS` (no FS → imports fail) |
-| `AllowImport` | all of `FS` | imports outside an allowlist |
+| no OS filesystem | — | `@import`, `CompileFile` and the built-ins that read files (`json()`) see only `Options.FS` (no FS → they fail) |
+| `AllowImport` | all of `FS` | imports and file reads outside an allowlist |
 | `Timeout` / `Context` | 2s | wall-clock runaways |
 | `MaxSteps` | 1,000,000 statements | nested loops (each capped, but they multiply) — deterministic |
 | `MaxValueBytes` | 256 KiB | doubling bombs (`s = s + s`, `l = l l`) |

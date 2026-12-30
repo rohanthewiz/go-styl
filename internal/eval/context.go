@@ -522,19 +522,16 @@ func biJSON(ev *evaluator, _ *ast.Call, args []value.Value, scope *Scope) (value
 		return ok && value.Truthy(v)
 	}
 
-	site := ev.callSite()
-	files, err := resolveImport(ev.opts.FS, site.dir, p.Val, ev.opts.IncludePaths)
-	if err != nil || len(files) == 0 {
+	data, _, found, err := ev.readAsset("json", p.Val)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
 		if optTrue("optional") {
 			return value.Null{}, nil
 		}
 		return nil, fmt.Errorf("json(): failed to locate %q", p.Val)
 	}
-	data, err := ev.readFile(files[0])
-	if err != nil {
-		return nil, fmt.Errorf("json(%q): %w", p.Val, err)
-	}
-	ev.deps = append(ev.deps, files[0])
 	doc, err := decodeOrderedJSON(data)
 	if err != nil {
 		return nil, fmt.Errorf("json(%q): %w", p.Val, err)
