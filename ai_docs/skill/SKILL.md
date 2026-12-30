@@ -487,8 +487,9 @@ wherever a color is expected.
 | --- | --- |
 | `rgb(r, g, b)` / `rgba(r, g, b, a)` | also `rgba(color, a)` to set alpha on a color |
 | `hsl(h, s, l)` / `hsla(h, s, l, a)` | |
-| `red(c)` `green(c)` `blue(c)` `alpha(c)` | channel getters |
-| `hue(c)` `saturation(c)` `lightness(c)` | HSL components |
+| `red(c)` `green(c)` `blue(c)` `alpha(c)` | channel getters; with a second argument, setters |
+| `hue(c)` `saturation(c)` `lightness(c)` | HSL components, likewise |
+| `adjust(c, 'hue', amt)` | change one HSL component |
 | `lighten(c, amt%)` `darken(c, amt%)` | |
 | `saturate(c, amt%)` `desaturate(c, amt%)` | |
 | `mix(c1, c2)` / `mix(c1, c2, weight%)` | weight = amount of `c1` |
@@ -497,19 +498,21 @@ wherever a color is expected.
 
 **Math** — `abs ceil floor round sqrt sin cos tan` take one number;
 `min(a, b, …)` `max(a, b, …)`; `pow(base, exp)`; `percentage(n)` (`0.25 → 25%`).
-(Note: `round` takes a single argument — no precision parameter.)
+`ceil`, `floor` and `round` take an optional precision (`round(1.567, 2)`);
+`operate('+', a, b)` applies an operator by name; `PI` is a constant.
 
 **List** — `length(list)`; `push(list, v…)` (alias `append`);
 `unshift(list, v…)` (alias `prepend`); `pop(list)` `shift(list)`;
 `index(list, v)`; `first(list)` `last(list)`; `join(sep, list)`. Given a
 variable, `push`/`unshift`/`pop`/`shift` also rebind it (`push(l, 4)` alone
 extends `l`); `push` returns the new list, so `l = push(l, 4)` works too.
+`slice(v, start[, end])` cuts a list or a string.
 
 **Objects** — `o = { a: 1, 'b-c': 2px 3px }` (or one pair per line inside
 `o = {` … `}`); read with `o.a` / `o[key]` (missing ⇒ null); assign with
 `o.a = x` / `o[key] = x` / `o.a.b ?= x`; `'a' in o`; `for key, val in o`;
 `length(o)` `keys(o)` (quoted strings) `values(o)` `clone(o)`;
-`merge(dest, src…, [deep])` (alias `extend`, changes dest);
+`merge(dest, src…, [deep])` (alias `extend`, changes dest); `remove(o, key)`;
 `contrast(fg, [bg])` ⇒ `{ratio, error, min, max}`;
 `json(path, { hash: true })` ⇒ object, or `json(path)` ⇒ one variable per leaf
 (`a-b-c`). Objects are shared by reference. An object can't be a property
@@ -528,7 +531,13 @@ block of rules. `use()` is unsupported (JS plugins).
 `uppercase(s)` `lowercase(s)`; `substr(s, start[, len])`;
 `replace(find, repl, s)`; `split(delim, s)`.
 
-**Type** — `typeof(v)` (alias `type`) → `unit|color|string|ident|boolean|list|null`;
+**Files** — `image-size('a.png')` ⇒ `w h` in px (`image-size(p, true)` ⇒ `0 0` when
+missing); `embedurl('a.svg'[, 'utf8'])` ⇒ a data URL, for files up to 30 KB.
+
+**Type** — `typeof(v)` (alias `type`) →
+`unit|rgba|hsla|string|ident|boolean|function|object|null`, of a list its first
+item's (`c is a 'color'` tests for any color); `convert('10px')` ⇒ the value a
+string spells;
 `unit(n)` getter / `unit(n, u)` setter; `match(pattern, s)` (regex);
 `light(c)` `dark(c)`.
 

@@ -173,7 +173,7 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 		if content == "" {
 			// Blank or comment-only. Comments don't count as structure, except
 			// that one indented below a lone selector shows it has a body.
-			if last != nil && !last.emptyBody && len(last.children) == 0 && isSigilSelector(last.text) {
+			if last != nil && !last.emptyBody && len(last.children) == 0 && (isSigilSelector(last.text) || isControlLine(last.text)) {
 				if srcLines == nil {
 					srcLines = strings.Split(src, "\n")
 					inComment = blockCommentStarts(src, len(srcLines))
@@ -392,6 +392,9 @@ func parseLine(ln *line) (ast.Stmt, error) {
 
 	// --- Leaf lines ---
 
+	if ln.emptyBody && isControlLine(text) {
+		return nil, nil // a loop over comments
+	}
 	if ln.emptyBody {
 		return &ast.RuleSet{Selectors: splitSelectors(text), Line: ln.srcLine, Col: ln.srcCol}, nil
 	}

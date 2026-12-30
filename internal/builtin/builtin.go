@@ -123,6 +123,9 @@ func toColor(v value.Value) (*value.Color, bool) {
 	case *value.Color:
 		return x, true
 	case *value.Ident:
+		if x.Name == "transparent" {
+			return &value.Color{}, true
+		}
 		return value.LookupNamedColor(x.Name)
 	}
 	return nil, false

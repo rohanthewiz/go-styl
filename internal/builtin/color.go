@@ -3,23 +3,25 @@ package builtin
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/rohanthewiz/go-styl/internal/value"
 )
 
 func init() {
-	register("rgb(red, green, blue)", rgb)
-	register("rgba(red, green, blue, alpha) | rgba(color, alpha)", rgba)
-	register("hsl(hue, saturation, lightness)", hsl)
-	register("hsla(hue, saturation, lightness, alpha)", hsla)
-	register("red(color)", channelGetter("red", func(c *value.Color) float64 { return float64(c.R) }))
-	register("green(color)", channelGetter("green", func(c *value.Color) float64 { return float64(c.G) }))
-	register("blue(color)", channelGetter("blue", func(c *value.Color) float64 { return float64(c.B) }))
+	register("rgb(red, green, blue) | rgb(color)", rgb)
+	register("rgba(red, green, blue, alpha) | rgba(color, alpha) | rgba(color)", rgba)
+	register("hsl(hue, saturation, lightness) | hsl(color)", hsl)
+	register("hsla(hue, saturation, lightness, alpha) | hsla(color, alpha) | hsla(color)", hsla)
+	register("red(color, value?)", channel("red", func(c *value.Color) *uint8 { return &c.R }))
+	register("green(color, value?)", channel("green", func(c *value.Color) *uint8 { return &c.G }))
+	register("blue(color, value?)", channel("blue", func(c *value.Color) *uint8 { return &c.B }))
 	register("alpha(color, value?)", alpha)
-	register("hue(color)", hue)
-	register("saturation(color)", saturation)
-	register("lightness(color)", lightness)
+	register("hue(color, value?)", hslPart("hue", 0))
+	register("saturation(color, value?)", hslPart("saturation", 1))
+	register("lightness(color, value?)", hslPart("lightness", 2))
+	register("adjust(color, prop, amount)", adjust)
 	register("lighten(color, amount)", lighten)
 	register("darken(color, amount)", darken)
 	register("spin(color, amount)", spin)
@@ -40,7 +42,15 @@ func init() {
 	register("component(color, name)", component)
 }
 
+// rgb(r, g, b) builds a color; rgb(color) is the color itself.
 func rgb(args []value.Value) (value.Value, error) {
+	if len(args) == 1 {
+		c, err := argColor("rgb", args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return &value.Color{R: c.R, G: c.G, B: c.B, A: c.A}, nil
+	}
 	if err := wantArgs("rgb", args, 3); err != nil {
 		return nil, err
 	}
@@ -51,18 +61,13 @@ func rgb(args []value.Value) (value.Value, error) {
 	return &value.Color{R: r, G: g, B: b, A: 1}, nil
 }
 
+// rgba(r, g, b, a) builds a color; rgba(color, a) sets a color's alpha.
 func rgba(args []value.Value) (value.Value, error) {
-	// rgba(color, alpha) sets the alpha of an existing color.
-	if len(args) == 2 {
-		c, err := argColor("rgba", args, 0)
-		if err != nil {
-			return nil, err
-		}
-		a, err := argNum("rgba", args, 1)
-		if err != nil {
-			return nil, err
-		}
-		return &value.Color{R: c.R, G: c.G, B: c.B, A: clampAlpha(fraction(a))}, nil
+	switch len(args) {
+	case 1:
+		return rgb(args)
+	case 2:
+		return withAlpha("rgba", args)
 	}
 	if err := wantArgs("rgba", args, 4); err != nil {
 		return nil, err
@@ -78,23 +83,46 @@ func rgba(args []value.Value) (value.Value, error) {
 	return &value.Color{R: r, G: g, B: b, A: clampAlpha(fraction(a))}, nil
 }
 
-func rgbChannels(fn string, args []value.Value) (r, g, b uint8, err error) {
-	rn, err := argNum(fn, args, 0)
+// withAlpha is the (color, alpha) form of rgba, hsla and alpha.
+func withAlpha(fn string, args []value.Value) (*value.Color, error) {
+	c, err := argColor(fn, args, 0)
 	if err != nil {
-		return
+		return nil, err
 	}
-	gn, err := argNum(fn, args, 1)
+	a, err := argNum(fn, args, 1)
 	if err != nil {
-		return
+		return nil, err
 	}
-	bn, err := argNum(fn, args, 2)
-	if err != nil {
-		return
-	}
-	return clampByte(rn.Num), clampByte(gn.Num), clampByte(bn.Num), nil
+	return &value.Color{R: c.R, G: c.G, B: c.B, A: clampAlpha(fraction(a))}, nil
 }
 
+func rgbChannels(fn string, args []value.Value) (r, g, b uint8, err error) {
+	var ch [3]uint8
+	for i := range ch {
+		n, err := argNum(fn, args, i)
+		if err != nil {
+			return 0, 0, 0, err
+		}
+		ch[i] = channelByte(n)
+	}
+	return ch[0], ch[1], ch[2], nil
+}
+
+// channelByte reads a red, green or blue amount, a number or a percentage of
+// 255.
+func channelByte(n *value.Number) uint8 {
+	if n.Unit == "%" {
+		return clampByte(math.Round(n.Num * 2.55))
+	}
+	return clampByte(n.Num)
+}
+
+// hsl and hsla mark their result (value.Color.HSL), which only type() tells
+// apart from an rgba color.
 func hsl(args []value.Value) (value.Value, error) {
+	if len(args) == 1 {
+		return asHSL(rgb(args))
+	}
 	if err := wantArgs("hsl", args, 3); err != nil {
 		return nil, err
 	}
@@ -102,10 +130,29 @@ func hsl(args []value.Value) (value.Value, error) {
 }
 
 func hsla(args []value.Value) (value.Value, error) {
+	switch len(args) {
+	case 1:
+		return asHSL(rgb(args))
+	case 2:
+		c, err := withAlpha("hsla", args)
+		if err != nil {
+			return nil, err
+		}
+		return asHSL(c, nil)
+	}
 	if err := wantArgs("hsla", args, 4); err != nil {
 		return nil, err
 	}
 	return makeHSL("hsla", args, -1)
+}
+
+func asHSL(v value.Value, err error) (value.Value, error) {
+	if err != nil {
+		return nil, err
+	}
+	c := *v.(*value.Color)
+	c.HSL = true
+	return &c, nil
 }
 
 // makeHSL builds a color from h,s,l arguments; if alphaIdx >= 0 it is the fixed
@@ -131,71 +178,100 @@ func makeHSL(fn string, args []value.Value, fixedAlpha float64) (value.Value, er
 		}
 		a = fraction(an)
 	}
-	return value.NewColorHSL(h.Num, fraction(s), fraction(l), clampAlpha(a)), nil
+	return asHSL(value.NewColorHSL(h.Num, s.Num, l.Num, clampAlpha(a)), nil)
 }
 
-// channelGetter builds a getter for an rgb channel (returns a unitless number).
-func channelGetter(fn string, get func(*value.Color) float64) Func {
+// channel implements red, green and blue: red(color) reads the channel, and
+// red(color, value) returns the color with it set.
+func channel(fn string, at func(*value.Color) *uint8) Func {
 	return func(args []value.Value) (value.Value, error) {
-		if err := wantArgs(fn, args, 1); err != nil {
-			return nil, err
+		if len(args) < 1 || len(args) > 2 {
+			return nil, fmt.Errorf("%s() expects 1 or 2 arguments, got %d", fn, len(args))
 		}
 		c, err := argColor(fn, args, 0)
 		if err != nil {
 			return nil, err
 		}
-		return &value.Number{Num: get(c)}, nil
+		if len(args) == 1 {
+			return &value.Number{Num: float64(*at(c))}, nil
+		}
+		n, err := argNum(fn, args, 1)
+		if err != nil {
+			return nil, err
+		}
+		out := &value.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+		*at(out) = channelByte(n)
+		return out, nil
 	}
 }
 
 // alpha(color) returns the alpha; alpha(color, n) sets it.
 func alpha(args []value.Value) (value.Value, error) {
 	if len(args) == 2 {
-		c, err := argColor("alpha", args, 0)
-		if err != nil {
-			return nil, err
-		}
-		a, err := argNum("alpha", args, 1)
-		if err != nil {
-			return nil, err
-		}
-		return &value.Color{R: c.R, G: c.G, B: c.B, A: clampAlpha(fraction(a))}, nil
+		return withAlpha("alpha", args)
 	}
-	if err := wantArgs("alpha", args, 1); err != nil {
-		return nil, err
-	}
-	c, err := argColor("alpha", args, 0)
+	c, err := getColorArg("alpha", args)
 	if err != nil {
 		return nil, err
 	}
 	return &value.Number{Num: c.A}, nil
 }
 
-func hue(args []value.Value) (value.Value, error) {
-	c, err := getColorArg("hue", args)
-	if err != nil {
-		return nil, err
+// hslPart implements hue, saturation and lightness, each with a form that sets
+// the component. i is its place in (h, s, l).
+func hslPart(fn string, i int) Func {
+	return func(args []value.Value) (value.Value, error) {
+		if len(args) < 1 || len(args) > 2 {
+			return nil, fmt.Errorf("%s() expects 1 or 2 arguments, got %d", fn, len(args))
+		}
+		c, err := argColor(fn, args, 0)
+		if err != nil {
+			return nil, err
+		}
+		h, s, l := c.HSLParts()
+		if len(args) == 1 {
+			return [...]*value.Number{{Num: h, Unit: "deg"}, {Num: s, Unit: "%"}, {Num: l, Unit: "%"}}[i], nil
+		}
+		n, err := argNum(fn, args, 1)
+		if err != nil {
+			return nil, err
+		}
+		switch i {
+		case 0:
+			h = n.Num
+		case 1:
+			s = n.Num
+		default:
+			l = n.Num
+		}
+		return asHSL(value.NewColorHSL(h, s, l, c.A), nil)
 	}
-	h, _, _ := c.HSL()
-	return &value.Number{Num: h, Unit: "deg"}, nil
 }
 
-func saturation(args []value.Value) (value.Value, error) {
-	c, err := getColorArg("saturation", args)
-	if err != nil {
+// adjust(color, prop, amount) changes hue, saturation or lightness by a signed
+// amount; lighten, saturate and the rest are this with the names filled in.
+func adjust(args []value.Value) (value.Value, error) {
+	if err := wantArgs("adjust", args, 3); err != nil {
 		return nil, err
 	}
-	_, s, _ := c.HSL()
-	return &value.Number{Num: s * 100, Unit: "%"}, nil
-}
-
-func lightness(args []value.Value) (value.Value, error) {
-	c, err := getColorArg("lightness", args)
-	if err != nil {
-		return nil, err
+	prop := strVal(args[1])
+	switch prop {
+	case "hue", "saturation", "lightness":
+	default:
+		return nil, fmt.Errorf("adjust(): invalid property %q (hue, saturation or lightness)", prop)
 	}
-	_, _, l := c.HSL()
-	return &value.Number{Num: l * 100, Unit: "%"}, nil
+	return adjustHSL("adjust", []value.Value{args[0], args[2]}, func(h, s, l float64, amt *value.Number) (float64, float64, float64) {
+		switch prop {
+		case "hue":
+			if amt.Unit == "%" {
+				return h + h*amt.Num/100, s, l
+			}
+			return h + amt.Num, s, l
+		case "saturation":
+			return h, s + hslDelta(prop, s, amt, 1), l
+		}
+		return h, s, l + hslDelta(prop, l, amt, 1)
+	})
 }
 
 func getColorArg(fn string, args []value.Value) (*value.Color, error) {
@@ -218,25 +294,27 @@ func adjustHSL(fn string, args []value.Value, apply func(h, s, l float64, amt *v
 	if err != nil {
 		return nil, err
 	}
-	h, s, l := c.HSL()
+	h, s, l := c.HSLParts()
 	h, s, l = apply(h, s, l, amt)
-	return value.NewColorHSL(h, s, l, c.A), nil
+	// Not clamped, as in Stylus: a saturation pushed past 100% goes on
+	// spreading the channels until they reach 0 and 255.
+	return value.ColorFromHSL(h, s, l, c.A), nil
 }
 
-// hslDelta is the change reference Stylus's adjust() applies to an HSL
-// component (cur in [0,1]) for a signed amount: a `%` amount is relative —
+// hslDelta is the change reference Stylus's adjust() applies to a saturation or
+// lightness (cur, in percent) for a signed amount: a `%` amount is relative —
 // increasing lightness scales into its remaining headroom, everything else
 // scales the component itself — while a unitless amount adds absolute
 // percentage points.
 func hslDelta(component string, cur float64, amt *value.Number, sign float64) float64 {
-	v := sign * amt.Num / 100
-	if amt.Unit != "%" {
+	v := sign * amt.Num
+	switch {
+	case amt.Unit != "%":
 		return v
+	case component == "lightness" && v > 0:
+		return (100 - cur) * v / 100
 	}
-	if component == "lightness" && v > 0 {
-		return (1 - cur) * v
-	}
-	return cur * v
+	return cur * (v / 100)
 }
 
 func lighten(args []value.Value) (value.Value, error) {
@@ -277,17 +355,11 @@ func desaturate(args []value.Value) (value.Value, error) {
 }
 
 // mix(c1, c2, [weight=50%]) blends two colors; weight is the proportion of c1.
+// The weight can also come with either color, as in color-mix():
+// mix(#fff 20%, #000) or mix(red, blue 25%).
 func mix(args []value.Value) (value.Value, error) {
 	if len(args) < 2 || len(args) > 3 {
 		return nil, fmt.Errorf("mix() expects 2 or 3 arguments, got %d", len(args))
-	}
-	c1, err := argColor("mix", args, 0)
-	if err != nil {
-		return nil, err
-	}
-	c2, err := argColor("mix", args, 1)
-	if err != nil {
-		return nil, err
 	}
 	w := 0.5
 	if len(args) == 3 {
@@ -296,6 +368,35 @@ func mix(args []value.Value) (value.Value, error) {
 			return nil, err
 		}
 		w = fraction(wn)
+	}
+	args = slices.Clone(args)
+	for i := range 2 {
+		pair, ok := args[i].(*value.List)
+		if !ok || len(pair.Items) != 2 {
+			continue
+		}
+		// Stylus wants the weight first; CSS writes it last.
+		part, c := pair.Items[0], pair.Items[1]
+		if _, isNum := part.(*value.Number); !isNum {
+			part, c = c, part
+		}
+		n, ok := part.(*value.Number)
+		if !ok {
+			continue
+		}
+		if w = fraction(n); i == 1 {
+			w = 1 - w
+		}
+		args[i] = c
+		break
+	}
+	c1, err := argColor("mix", args, 0)
+	if err != nil {
+		return nil, err
+	}
+	c2, err := argColor("mix", args, 1)
+	if err != nil {
+		return nil, err
 	}
 	return blend(c1, c2, w), nil
 }
@@ -324,19 +425,27 @@ func mixWith(fn string, args []value.Value, base *value.Color) (value.Value, err
 	return blend(base, c, fraction(amt)), nil
 }
 
-// blend linearly mixes two colors; w is the weight of c1. Channels are
-// floored, not rounded, matching reference Stylus's mix()/tint()/shade()
-// (mix(#fff, #000) is #7f7f7f there, while #fff * 0.5 rounds to #808080).
-func blend(c1, c2 *value.Color, w float64) *value.Color {
-	w = clampAlpha(w)
+// blend mixes two colors; p is the weight of c1. The channels are weighted by
+// the colors' alphas too, so a translucent color counts for less (Sass and
+// Stylus share the formula). They are floored, not rounded, as in Stylus:
+// mix(#fff, #000) is #7f7f7f there, while #fff * 0.5 rounds to #808080.
+func blend(c1, c2 *value.Color, p float64) *value.Color {
+	p = clampAlpha(p)
+	w, a := p*2-1, c1.A-c2.A
+	w1 := w
+	if w*a != -1 {
+		w1 = (w + a) / (1 + w*a)
+	}
+	w1 = (w1 + 1) / 2
 	mixCh := func(a, b uint8) uint8 {
-		return uint8(math.Floor(float64(a)*w + float64(b)*(1-w)))
+		// The epsilon undoes noise such as 254.99999999999997.
+		return uint8(math.Floor(float64(a)*w1 + float64(b)*(1-w1) + 1e-9))
 	}
 	return &value.Color{
 		R: mixCh(c1.R, c2.R),
 		G: mixCh(c1.G, c2.G),
 		B: mixCh(c1.B, c2.B),
-		A: c1.A*w + c2.A*(1-w),
+		A: c1.A*p + c2.A*(1-p),
 	}
 }
 
@@ -345,7 +454,7 @@ func complement(args []value.Value) (value.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, s, l := c.HSL()
+	h, s, l := c.HSLParts()
 	return value.NewColorHSL(h+180, s, l, c.A), nil
 }
 
@@ -387,7 +496,7 @@ func fade(fn string, sign float64) Func {
 func grayscale(args []value.Value) (value.Value, error) {
 	if len(args) == 1 {
 		if c, ok := toColor(args[0]); ok {
-			h, _, l := c.HSL()
+			h, _, l := c.HSLParts()
 			return value.NewColorHSL(h, 0, l, c.A), nil
 		}
 	}
@@ -611,7 +720,7 @@ func component(args []value.Value) (value.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	h, sat, l := c.HSL()
+	h, sat, l := c.HSLParts()
 	switch name := strVal(args[1]); name {
 	case "red":
 		return &value.Number{Num: float64(c.R)}, nil
@@ -624,9 +733,9 @@ func component(args []value.Value) (value.Value, error) {
 	case "hue":
 		return &value.Number{Num: h, Unit: "deg"}, nil
 	case "saturation":
-		return &value.Number{Num: sat * 100, Unit: "%"}, nil
+		return &value.Number{Num: sat, Unit: "%"}, nil
 	case "lightness":
-		return &value.Number{Num: l * 100, Unit: "%"}, nil
+		return &value.Number{Num: l, Unit: "%"}, nil
 	default:
 		return nil, fmt.Errorf("invalid color component %q", name)
 	}

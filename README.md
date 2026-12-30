@@ -59,7 +59,9 @@ Under active development -- consider this Alpha. The compiler currently supports
   (`typeof`/`unit`/`match`/`light`/`dark`/`opposite-position`/`error`), with CSS
   named-color support. `grayscale()`, `saturate()`, `invert()` and
   `contrast()` with non-color arguments pass through as the CSS filter
-  functions.
+  functions. The channel functions also set (`red(c, 0)`, `lightness(c, 50%)`),
+  and `ceil`/`floor`/`round` take a precision. `image-size('a.png')` reads an
+  image's dimensions, and `embedurl('a.svg')` inlines a file as a data URL
 - **Objects** (hashes): `theme = { bg: #fff, sizes: { sm: 10px } }` (one
   line or several), `theme.bg` / `theme[key]`, member assignment
   (`theme.sizes.lg = 20px`), `'bg' in theme`, `for key, val in theme`,

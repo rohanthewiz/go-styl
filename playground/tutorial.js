@@ -726,7 +726,7 @@ gutter = 24px
 <p><code>length</code>, <code>last</code>, <code>index</code>, <code>push</code>, <code>join</code> — lesson 6.</p>
 <h3>Type &amp; unit</h3>
 <ul>
-<li><code>typeof(x)</code> — 'unit', 'color', 'string', 'boolean', …</li>
+<li><code>typeof(x)</code> — 'unit', 'rgba', 'string', 'boolean', …</li>
 <li><code>unit(x)</code> — read a number's unit; <code>unit(x, 'rem')</code> — replace it</li>
 <li><code>light(c)</code> / <code>dark(c)</code> — lesson 10's readable-text trick</li>
 </ul>

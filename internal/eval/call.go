@@ -2,6 +2,7 @@ package eval
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -47,6 +48,9 @@ func (ev *evaluator) evalWord(name string, scope *Scope) value.Value {
 			return blockValue(name, ev.cur.block)
 		}
 		return noBlock()
+	}
+	if name == "PI" { // the one constant Stylus defines
+		return &value.Number{Num: math.Pi}
 	}
 	// funcNames spares the scope walk for the words that are plain CSS.
 	if ev.funcNames[name] {

@@ -13,6 +13,7 @@ import (
 	"github.com/rohanthewiz/go-styl/internal/builtin"
 	"github.com/rohanthewiz/go-styl/internal/css"
 	"github.com/rohanthewiz/go-styl/internal/parser"
+	"github.com/rohanthewiz/go-styl/internal/token"
 	"github.com/rohanthewiz/go-styl/internal/value"
 )
 
@@ -44,6 +45,10 @@ func init() {
 		"use":             biUse,
 		"json":            biJSON,
 		"prefix-classes":  biPrefixClassesNoBlock,
+		"image-size":      biImageSize,
+		"embedurl":        biEmbedURL,
+		"operate":         biOperate,
+		"convert":         biConvert,
 	}
 }
 
@@ -63,6 +68,10 @@ var ctxBuiltinSigs = map[string]string{
 	"use":             "use(path)",
 	"json":            "json(path, options?, prefix?)",
 	"prefix-classes":  "prefix-classes(prefix)",
+	"image-size":      "image-size(img, ignoreErr = false)",
+	"embedurl":        "embedurl(url, enc = 'base64')",
+	"operate":         "operate(op, left, right)",
+	"convert":         "convert(str)",
 }
 
 // isBuiltinName reports whether name is a built-in of either kind.
@@ -203,11 +212,7 @@ func biSelectorExists(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) 
 	if len(args) != 1 {
 		return nil, fmt.Errorf("selector-exists() expects 1 argument, got %d", len(args))
 	}
-	s, ok := args[0].(*value.Str)
-	if !ok {
-		return nil, fmt.Errorf("selector-exists() expects a string, got %s", args[0].TypeName())
-	}
-	want := normalizeSelector(s.Val)
+	want := normalizeSelector(concatText(args[0])) // a string, or bare words: $box a
 	for _, r := range ev.rules {
 		for _, sel := range r.Selectors {
 			if normalizeSelector(sel) == want {
@@ -360,6 +365,50 @@ func biUse(*evaluator, *ast.Call, []value.Value, *Scope) (value.Value, error) {
 	return nil, fmt.Errorf("use() loads a JavaScript plugin, which go-styl cannot run (pass Go values in with Options.Globals instead)")
 }
 
+// --- operate(), convert() ---
+
+// operateOps are the operators operate() takes, by their text.
+var operateOps = map[string]token.Kind{
+	"+": token.PLUS, "-": token.MINUS, "*": token.STAR, "/": token.SLASH, "%": token.PERCENT, "**": token.POW,
+	"==": token.EQ, "!=": token.NEQ, "<": token.LT, ">": token.GT, "<=": token.LE, ">=": token.GE,
+	"in": token.IN, "&&": token.AND, "||": token.OR, "..": token.DOTDOT, "...": token.ELLIPSIS,
+}
+
+// biOperate implements operate(op, left, right): the operator named by a
+// string, so operate('+', 1, 2) is 3.
+func biOperate(ev *evaluator, _ *ast.Call, args []value.Value, scope *Scope) (value.Value, error) {
+	if len(args) != 3 {
+		return nil, fmt.Errorf("operate() expects 3 arguments, got %d", len(args))
+	}
+	name, err := nameArg("operate", args[0])
+	if err != nil {
+		return nil, err
+	}
+	op, ok := operateOps[name]
+	if !ok {
+		return nil, fmt.Errorf("operate(): unknown operator %q", name)
+	}
+	return ev.evalBinary(&ast.Binary{Op: op, L: &ast.Const{Value: args[1]}, R: &ast.Const{Value: args[2]}}, scope)
+}
+
+// biConvert implements convert(str): the value a string spells, so
+// convert("10px") is the number 10px and convert("1, 2") a comma list. A string
+// that is no expression becomes a word.
+func biConvert(ev *evaluator, _ *ast.Call, args []value.Value, scope *Scope) (value.Value, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("convert() expects 1 argument, got %d", len(args))
+	}
+	s, ok := args[0].(*value.Str)
+	if !ok {
+		return args[0], nil
+	}
+	e, err := parser.ParseExpr(s.Val, 0)
+	if err != nil {
+		return &value.Ident{Name: s.Val}, nil
+	}
+	return ev.evalExpr(e, scope)
+}
+
 // --- prefix-classes ---
 
 // biPrefixClassesNoBlock reports prefix-classes() called without the block it
@@ -416,9 +465,16 @@ func (ev *evaluator) evalBlockMixinCall(s *ast.MixinCall, cl *Closure, ctx *exec
 func prefixClasses(sel, prefix string) string {
 	var b strings.Builder
 	runes := []rune(sel)
+	depth := 0 // inside `^[…]`, whose `..` is a range
 	for i, c := range runes {
 		b.WriteRune(c)
-		if c == '.' && i+1 < len(runes) && isClassRune(runes[i+1]) {
+		switch c {
+		case '[':
+			depth++
+		case ']':
+			depth--
+		}
+		if c == '.' && depth == 0 && i+1 < len(runes) && isClassRune(runes[i+1]) {
 			b.WriteString(prefix)
 		}
 	}

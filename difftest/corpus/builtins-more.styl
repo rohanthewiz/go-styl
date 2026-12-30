@@ -1,0 +1,28 @@
+// slice, remove, setters, precision, type names, exact colors.
+o = {a: 1, b: 2}
+rest = remove(o, 'a')
+
+.a
+  a slice(1 2 3 4, 1, 3) slice('lorem', 1)
+  b ceil(0.47, 1) floor(1.678px, 2) round(1.567, 2)
+  c keys(o)
+  d operate('+', 1px, 2)
+  e math(-1.5px, 'abs')
+  f PI
+  g convert('10px') + 1
+
+.b
+  a red(#fc0, 0) green(#fc0, 20%) blue(#fc0, 51)
+  b hue(#369, 90deg) saturation(#369, 50%) lightness(#369, 50%)
+  c lighten(#2c2c2c, 50%) saturate(#c50, 40)
+  d mix(rgba(red, .5), blue) tint(rgba(#336633, .5), 50%)
+  e rgba(1, 2, 3, .25825)
+  f hsla(#369, .5) rgb(20%, 30%, 100%)
+  g adjust(#333, 'lightness', 10%)
+
+.c
+  a type(#fff) is 'rgba'
+  b type(hsl(1, 2%, 3%)) is 'hsla'
+  c type(1px solid) is 'unit'
+  d type(()) is 'null'
+  e type(solid) is 'ident'

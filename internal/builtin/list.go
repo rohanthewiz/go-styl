@@ -25,6 +25,7 @@ func init() {
 	register("keys(pairs)", pairPart("keys", 0))
 	register("values(pairs)", pairPart("values", 1))
 	register("clone(value)", clone)
+	register("remove(object, key)", remove)
 	register("merge(dest, src..., deep = false)", merge)
 	register("extend(dest, src..., deep = false)", merge)
 }
@@ -43,6 +44,9 @@ func asItems(v value.Value) []value.Value {
 }
 
 func length(args []value.Value) (value.Value, error) {
+	if len(args) == 0 {
+		return &value.Number{}, nil // as in Stylus
+	}
 	if err := wantArgs("length", args, 1); err != nil {
 		return nil, err
 	}
@@ -113,8 +117,11 @@ func first(args []value.Value) (value.Value, error) {
 // join(delim, vals...) joins values into a string with the given separator:
 // one list's items, or several arguments.
 func join(args []value.Value) (value.Value, error) {
-	if len(args) < 2 {
-		return nil, fmt.Errorf("join() expects at least 2 arguments, got %d", len(args))
+	if len(args) == 0 {
+		return nil, fmt.Errorf("join() expects a delimiter and values")
+	}
+	if len(args) == 1 {
+		return value.Null{}, nil // nothing to join
 	}
 	vals := args[1:]
 	if len(vals) == 1 {
@@ -270,6 +277,20 @@ func clone(args []value.Value) (value.Value, error) {
 		return h.Clone(), nil
 	}
 	return args[0], nil
+}
+
+// remove(object, key) deletes a key from an object, in place like every change
+// to one, and returns the object.
+func remove(args []value.Value) (value.Value, error) {
+	if err := wantArgs("remove", args, 2); err != nil {
+		return nil, err
+	}
+	h, ok := args[0].(*value.Hash)
+	if !ok {
+		return nil, fmt.Errorf("remove() argument 1 must be an object, got %s", args[0].TypeName())
+	}
+	h.Delete(value.KeyString(args[1]))
+	return h, nil
 }
 
 // merge(dest, src…, [deep]) (alias extend) copies each src object's keys into

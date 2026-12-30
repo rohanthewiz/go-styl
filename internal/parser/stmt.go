@@ -18,12 +18,17 @@ func isCondStart(text string) bool {
 	return wordPrefix(text, "if") || wordPrefix(text, "unless")
 }
 
+// isControlLine reports whether a line opens a condition or a loop.
+func isControlLine(text string) bool {
+	return isCondStart(text) || wordPrefix(text, "else") || wordPrefix(text, "for")
+}
+
 // parseConds consumes an if/unless line at lines[i] together with any following
 // `else if` / `else` sibling lines, returning the If statement and the index of
 // the next unconsumed line.
 func parseConds(lines []*line, i int) (ast.Stmt, int, error) {
 	head := lines[i]
-	if len(head.children) == 0 {
+	if len(head.children) == 0 && !head.emptyBody {
 		return nil, 0, diag.Errorf(head.srcLine, head.srcCol, "%q requires an indented block", head.text)
 	}
 

@@ -29,7 +29,7 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-073
+**Next ID:** N-074
 
 ## Open
 
@@ -37,13 +37,6 @@ N-053 to N-065 come from running go-styl over the test suite that ships with
 Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
-
-- **N-065** · raised `2026-1230-0223-go-styl-word-operators` · value low
-  Built-ins. Missing and passed through as text: `slice`, `image-size`,
-  `embedurl`; missing: `remove`. Missing arguments: the setter form
-  `red(color, n)` and its siblings, `ceil(n, precision)`. `type()` calls every
-  color `color` and a list `list`, where Stylus says `rgba`/`hsla` and the
-  first item's type, so `type(c) is 'rgba'` is false (`c is a 'rgba'` works).
 
 - **N-067** · raised `2026-1230-0223-go-styl-word-operators` · value low
   README corrections. "Two limits apply" under `styl migrate` says comments
@@ -80,6 +73,14 @@ to different CSS. Every example below was checked against the reference.
   body, `@extend` of an attribute selector with an escaped comma. Differences
   that are meant to stay should get a note, so the score can be read.
 
+- **N-073** · raised `2026-1230-1513-go-styl-n064-n065-comments-builtins` · value low
+  Quotes on the strings that built-ins return. Stylus quotes the results of
+  `type()`, `unit(n)` and `join()` when they are printed (`p join('-', a b)` is
+  `'a-b'`), and `split()` gives a space list of quoted strings. go-styl prints
+  them bare, and `split()` gives a comma list. Comparisons are the same either
+  way. Matching Stylus would put quotes into sheets written for go-styl that
+  print a `join()`. Whether to switch is the user's call.
+
 ## Roadmap
 
 Wanted, but deferred on purpose.
@@ -111,6 +112,22 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-065** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1513-go-styl-n064-n065-comments-builtins`
+  Added `slice`, `remove`, `image-size` (GIF, PNG, JPEG, WebP, SVG),
+  `embedurl`, `operate`, `math`, `adjust` and the constant `PI`; setter forms
+  for the color components; a precision for `ceil`, `floor` and `round`;
+  one-argument `rgb()`/`hsl()` forms; percentages as channels; weights inside
+  `mix()`. `convert()` evaluates any expression. `type()` says `rgba` or `hsla`
+  for a color and gives a list its first item's type.
+  - Colors are exact: the HSL math follows Stylus's order of operations
+    (`lighten(#2c2c2c, 50%)` was off by one), `mix()` and `tint()` weigh by
+    alpha, saturation isn't capped at 100% on the way, alpha has 3 decimals.
+  - Security, committed separately (a437921): `json()` read the host's disk in
+    a sandbox with no `FS`. Every built-in that opens a file now goes through
+    `readAsset` (`internal/eval/files.go`), which applies `@import`'s rules.
+  - `builtins_more_test.go`, `difftest/corpus/builtins-more.styl`. Upstream
+    suite 212 → 226. Raised N-073 (quotes on returned strings).
 
 - **N-064** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1513-go-styl-n064-n065-comments-builtins`
   Comments reach the CSS (`internal/eval/comment.go`, `css.Comment`):

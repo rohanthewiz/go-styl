@@ -10,9 +10,10 @@ import (
 
 func init() {
 	register("abs(n)", unaryMath("abs", math.Abs))
-	register("ceil(n)", unaryMath("ceil", math.Ceil))
-	register("floor(n)", unaryMath("floor", math.Floor))
-	register("round(n)", unaryMath("round", math.Round))
+	register("ceil(n, precision = 0)", rounding("ceil", math.Ceil))
+	register("floor(n, precision = 0)", rounding("floor", math.Floor))
+	register("round(n, precision = 0)", rounding("round", jsRound))
+	register("math(n, fn)", mathFn)
 	register("sqrt(n)", unaryMath("sqrt", math.Sqrt))
 	register("sin(angle)", trig("sin", math.Sin))
 	register("cos(angle)", trig("cos", math.Cos))
@@ -48,6 +49,53 @@ func unaryMath(fn string, f func(float64) float64) Func {
 		}
 		return &value.Number{Num: f(n.Num), Unit: n.Unit}, nil
 	}
+}
+
+// rounding implements ceil, floor and round with their optional number of
+// decimals: round(1.567, 2) is 1.57.
+func rounding(fn string, f func(float64) float64) Func {
+	return func(args []value.Value) (value.Value, error) {
+		if len(args) < 1 || len(args) > 2 {
+			return nil, fmt.Errorf("%s() expects 1 or 2 arguments, got %d", fn, len(args))
+		}
+		n, err := argNum(fn, args, 0)
+		if err != nil {
+			return nil, err
+		}
+		scale := 1.0
+		if len(args) == 2 {
+			p, err := argNum(fn, args, 1)
+			if err != nil {
+				return nil, err
+			}
+			scale = math.Pow(10, p.Num)
+		}
+		return &value.Number{Num: f(n.Num*scale) / scale, Unit: n.Unit}, nil
+	}
+}
+
+// jsRound rounds halves up, as JavaScript does (-0.5 gives 0, not -1).
+func jsRound(x float64) float64 { return math.Floor(x + 0.5) }
+
+// mathFuncs are the functions of JavaScript's Math that math() offers.
+var mathFuncs = map[string]func(float64) float64{
+	"abs": math.Abs, "acos": math.Acos, "asin": math.Asin, "atan": math.Atan,
+	"ceil": math.Ceil, "cos": math.Cos, "exp": math.Exp, "floor": math.Floor,
+	"log": math.Log, "round": jsRound, "sin": math.Sin, "sqrt": math.Sqrt, "tan": math.Tan,
+	"trunc": math.Trunc, "cbrt": math.Cbrt, "log2": math.Log2, "log10": math.Log10,
+}
+
+// mathFn implements math(n, fn): a function by name, keeping n's unit.
+func mathFn(args []value.Value) (value.Value, error) {
+	if err := wantArgs("math", args, 2); err != nil {
+		return nil, err
+	}
+	name := strVal(args[1])
+	f, ok := mathFuncs[name]
+	if !ok {
+		return nil, fmt.Errorf("math(): unknown function %q", name)
+	}
+	return unaryMath("math", f)(args[:1])
 }
 
 // minMax returns the smallest/largest of its numeric arguments (keeping its unit).

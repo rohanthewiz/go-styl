@@ -20,10 +20,25 @@ func init() {
 }
 
 func typeOf(args []value.Value) (value.Value, error) {
-	if err := wantArgs("typeof", args, 1); err != nil {
-		return nil, err
+	if len(args) == 0 {
+		return nil, fmt.Errorf("typeof() expects 1 argument, got 0")
 	}
-	return &value.Str{Val: args[0].TypeName(), Quote: 0}, nil
+	// A list, or several arguments, has the type of its first item.
+	name := "null"
+	switch v := value.First(args[0]).(type) {
+	case *value.Color:
+		if name = "rgba"; v.HSL {
+			name = "hsla"
+		}
+	case *value.Ident:
+		name = v.TypeName()
+		if _, isColor := value.LookupNamedColor(v.Name); isColor && v.Ref == nil {
+			name = "rgba"
+		}
+	default:
+		name = v.TypeName()
+	}
+	return &value.Str{Val: name, Quote: 0}, nil
 }
 
 // unit(n) returns n's unit as a string; unit(n, u) returns n with unit u.
@@ -73,8 +88,8 @@ func light(args []value.Value) (value.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, _, l := c.HSL()
-	return &value.Bool{Val: l >= 0.5}, nil
+	_, _, l := c.HSLParts()
+	return &value.Bool{Val: l >= 50}, nil
 }
 
 func dark(args []value.Value) (value.Value, error) {
@@ -82,8 +97,8 @@ func dark(args []value.Value) (value.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, _, l := c.HSL()
-	return &value.Bool{Val: l < 0.5}, nil
+	_, _, l := c.HSLParts()
+	return &value.Bool{Val: l < 50}, nil
 }
 
 // oppositePosition flips each position keyword:

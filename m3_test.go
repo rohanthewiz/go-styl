@@ -56,7 +56,7 @@ func TestBuiltins(t *testing.T) {
 		{"sprintf", `s("%s-%s", a, b)`, "a-b"},
 		// type
 		{"typeof unit", "typeof(10px)", "unit"},
-		{"typeof color", "typeof(#fff)", "color"},
+		{"typeof color", "typeof(#fff)", "rgba"},
 		{"unit getter", "unit(10px)", "px"},
 		{"unit setter", "unit(10, em)", "10em"},
 		{"match true", `match("^a", "abc")`, "true"},

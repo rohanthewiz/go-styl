@@ -30,6 +30,9 @@ type Number struct {
 type Color struct {
 	R, G, B uint8
 	A       float64
+	// HSL marks a color made by hsl() or a function that sets an HSL
+	// component. Only type() reads it ('hsla' rather than 'rgba').
+	HSL bool
 }
 
 // Str is a string value. Quote is the original quote rune, or 0 if unquoted.
@@ -105,6 +108,9 @@ func (n *Number) CSS(pretty bool) string {
 // would print .30000000000000004 for 0.1 + 0.2. go-styl rounds every
 // number, since the noise is never intended.
 func formatNum(f float64) string {
+	if f == 0 {
+		return "0" // also for -0
+	}
 	if f == math.Trunc(f) {
 		return strconv.FormatFloat(f, 'f', -1, 64)
 	}
@@ -138,7 +144,8 @@ func (c *Color) CSS(pretty bool) string {
 		}
 		return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 	}
-	alpha := (&Number{Num: c.A}).CSS(pretty)
+	// Three decimals, as in Stylus: one alpha step is 1/255.
+	alpha := (&Number{Num: math.Round(c.A*1000) / 1000}).CSS(pretty)
 	return fmt.Sprintf("rgba(%d,%d,%d,%s)", c.R, c.G, c.B, alpha)
 }
 

@@ -164,10 +164,10 @@ func TestSignatureHelp(t *testing.T) {
 	if len(h.Signatures) != 1 || h.Signatures[0].Label != "darken(color, amount)" || h.ActiveParameter != 1 {
 		t.Errorf("built-in signature help: %+v", h)
 	}
-	// rgba has two forms; from the third argument only the four-channel one fits.
+	// rgba has three forms; from the third argument only the four-channel one fits.
 	h = SignatureHelp{}
 	json.Unmarshal(c.call("textDocument/signatureHelp", pos(uri, 6, 15)), &h)
-	if len(h.Signatures) != 2 || h.ActiveSignature != 0 || h.ActiveParameter != 2 ||
+	if len(h.Signatures) != 3 || h.ActiveSignature != 0 || h.ActiveParameter != 2 ||
 		h.Signatures[1].Label != "rgba(color, alpha)" {
 		t.Errorf("rgba signature help: %+v", h)
 	}

@@ -21,7 +21,7 @@ func init() {
 	register("dirname(p)", dirname)
 	register("extname(p)", extname)
 	register("pathjoin(parts...)", pathjoin)
-	register("convert(str)", convert)
+	register("slice(val, start, end?)", slice)
 }
 
 // strVal returns the textual content of a value (a Str's raw text, or any value's
@@ -206,22 +206,45 @@ func pathjoin(args []value.Value) (value.Value, error) {
 	return pathStr(path.Join(parts...)), nil
 }
 
-// convert(str) turns a string into the value it spells: convert("10px") is
-// the number 10px, convert("#fff") a color, anything else an identifier.
-// (Stylus parses the string as an expression; go-styl handles the single
-// values that are its use in practice.)
-func convert(args []value.Value) (value.Value, error) {
-	if err := wantArgs("convert", args, 1); err != nil {
+// slice(val, start, [end]) is the part of a list or a text from start up to but
+// not including end; negative positions count from the end, as in JavaScript.
+func slice(args []value.Value) (value.Value, error) {
+	if len(args) < 2 || len(args) > 3 {
+		return nil, fmt.Errorf("slice() expects 2 or 3 arguments, got %d", len(args))
+	}
+	list, isList := args[0].(*value.List)
+	runes := []rune(strVal(args[0]))
+	n := len(runes)
+	if isList {
+		n = len(list.Items)
+	}
+	bound := func(i int) (int, error) {
+		num, err := argNum("slice", args, i)
+		if err != nil {
+			return 0, err
+		}
+		at := int(num.Num)
+		if at < 0 {
+			at += n
+		}
+		return min(max(at, 0), n), nil
+	}
+	start, err := bound(1)
+	if err != nil {
 		return nil, err
 	}
-	s := strings.TrimSpace(strVal(args[0]))
-	if n, err := value.ParseNumber(s); err == nil {
-		return n, nil
-	}
-	if strings.HasPrefix(s, "#") {
-		if c, err := value.ParseColor(s); err == nil {
-			return c, nil
+	end := n
+	if len(args) == 3 {
+		if end, err = bound(2); err != nil {
+			return nil, err
 		}
 	}
-	return &value.Ident{Name: s}, nil
+	end = max(end, start)
+	if isList {
+		return &value.List{Items: list.Items[start:end:end], Comma: list.Comma}, nil
+	}
+	if _, isStr := args[0].(*value.Str); isStr {
+		return &value.Str{Val: string(runes[start:end]), Quote: quoteOf(args[0])}, nil
+	}
+	return &value.Ident{Name: string(runes[start:end])}, nil
 }

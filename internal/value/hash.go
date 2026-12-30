@@ -1,6 +1,9 @@
 package value
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Hash is a Stylus object: an insertion-ordered map from string keys to values,
 // written `{key: value, 'other-key': 1px 2px}`.
@@ -38,6 +41,16 @@ func (h *Hash) Set(key string, v Value) {
 		h.keys = append(h.keys, key)
 	}
 	h.vals[key] = v
+}
+
+// Delete removes key, if it is there.
+func (h *Hash) Delete(key string) {
+	if _, ok := h.vals[key]; !ok {
+		return
+	}
+	delete(h.vals, key)
+	// A new slice: a loop over the object may hold the old one.
+	h.keys = slices.DeleteFunc(slices.Clone(h.keys), func(k string) bool { return k == key })
 }
 
 // Keys returns the keys in insertion order. The slice is shared; callers must
