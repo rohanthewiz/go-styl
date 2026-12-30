@@ -30,6 +30,7 @@ func FuzzCompile(f *testing.F) {
 	}
 	for _, s := range []string{
 		"a\n  b: c\n",
+		"x = 1\nx += 2 ? 3 : 4 5\no = {a: x ? 1 : 2}\no.a *= 3\nf(n)\n  n - 1\n  y-=n ? {b: 1} : 2\n.c-{x ? 1 : 2}\n  d e ? : f\n  g not x ? 1:2, 3\n",
 		"$x = 1\n$f($y, $z...)\n  -$y * $x\n$p\n  a b\n.c\n  $l = $x\n  d $f($l) \"{$x}\"\n  $p\n    e f\n  @extend .c $p\n",
 		"a { b: c }",
 		"x = {y}\n",

@@ -80,7 +80,7 @@ func expandSemicolons(lines []*line) []*line {
 			// joined from a comma continuation the column of a later piece
 			// is an approximation (it counts across the joined text).
 			piece := &line{text: sg.text, indent: ln.indent + sg.col, lineNo: ln.lineNo,
-				srcLine: ln.srcLine, srcCol: ln.srcCol + sg.col}
+				srcLine: ln.srcLine, srcCol: ln.srcCol + sg.col, inFunc: ln.inFunc}
 			if k == 0 {
 				piece.lead = ln.lead
 			}

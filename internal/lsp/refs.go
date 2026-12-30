@@ -108,6 +108,10 @@ func exprNames(e ast.Expr, add func(string)) {
 	case *ast.Binary:
 		exprNames(n.L, add)
 		exprNames(n.R, add)
+	case *ast.Ternary:
+		exprNames(n.Cond, add)
+		exprNames(n.Then, add)
+		exprNames(n.Else, add)
 	case *ast.List:
 		for _, it := range n.Items {
 			exprNames(it, add)

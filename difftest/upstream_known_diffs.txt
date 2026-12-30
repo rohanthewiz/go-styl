@@ -66,23 +66,18 @@ difftest/upstream/cases/eol-escape.styl go-error 3:8: unexpected character "\\"
 difftest/upstream/cases/escape.styl go-error 3:3: unexpected character "\\"
 difftest/upstream/cases/extend.multiple-selectors.styl go-error 33:3: cannot @extend ".d[data-prop*=',']": no rule has that selector (add !optional if it may be missing)
 difftest/upstream/cases/fontface.styl diff
-difftest/upstream/cases/for.function.styl go-error 5:5: unexpected "=" in expression
 difftest/upstream/cases/for.styl go-error 38:5: expected ')' or ',' in argument list
 difftest/upstream/cases/function.arguments.styl diff
 difftest/upstream/cases/functions.anonymous.styl go-error 11:3: expected a property declaration, got "})"
-difftest/upstream/cases/functions.arg-calls.styl go-error 2:3: property "a" must appear inside a selector
 difftest/upstream/cases/functions.call.mixin.styl go-error 46:1: unexpected ")" in expression
-difftest/upstream/cases/functions.call.styl go-error 3:3: property "a" must appear inside a selector
+difftest/upstream/cases/functions.call.styl diff
 difftest/upstream/cases/functions.call.to-string.styl go-error 3:3: unexpected character "@"
-difftest/upstream/cases/functions.defaults.styl go-error 21:3: property "a" must appear inside a selector
+difftest/upstream/cases/functions.defaults.styl diff
 difftest/upstream/cases/functions.multi-line.styl go-error 4:1: expected a property declaration, got ", y = 10"
 difftest/upstream/cases/functions.multiple-calls.styl go-error 18:3: unexpected "=" in expression
-difftest/upstream/cases/functions.nested-calls.styl go-error 3:3: property "a" must appear inside a selector
-difftest/upstream/cases/functions.nested.styl go-error 5:3: property "a" must appear inside a selector
+difftest/upstream/cases/functions.nested.styl diff
 difftest/upstream/cases/functions.property.styl diff
-difftest/upstream/cases/functions.return.each.styl go-error 6:7: unexpected "=" in expression
 difftest/upstream/cases/functions.return.styl go-error 11:3: undefined mixin "yes"
-difftest/upstream/cases/functions.styl go-error 29:5: unexpected character "?"
 difftest/upstream/cases/functions.url.styl diff
 difftest/upstream/cases/functions.variable.ident.styl go-error 8:3: undefined mixin "size-function"
 difftest/upstream/cases/functions.variable.styl go-error 8:3: undefined mixin "size-function"
@@ -99,7 +94,6 @@ difftest/upstream/cases/import.namespace.styl diff
 difftest/upstream/cases/import.ordering.styl go-error 7:1: @import "dir + \"/two\"": file not found
 difftest/upstream/cases/interpolation.properties.styl diff
 difftest/upstream/cases/introspection.styl go-error 6:5: property "got" must appear inside a selector
-difftest/upstream/cases/is.a.obj.operator.styl go-error 8:5: property "a" must appear inside a selector
 difftest/upstream/cases/keyframes.fabrication.defaults.styl diff
 difftest/upstream/cases/keyframes.fabrication.styl diff
 difftest/upstream/cases/keyframes.newlines.styl diff
@@ -123,14 +117,12 @@ difftest/upstream/cases/object.complex.styl go-error 81:3: unexpected "=" in exp
 difftest/upstream/cases/object.mixin.styl go-error 96:1: unexpected character "\\"
 difftest/upstream/cases/object.styl go-error 26:11: expected a property declaration, got ": value"
 difftest/upstream/cases/operator.range.styl go-error 24:3: cannot set key "-1 -2" on list "1 2 3 4 5": only object keys can be assigned
-difftest/upstream/cases/operators.assignment.function.styl go-error 3:3: unexpected "=" in expression
-difftest/upstream/cases/operators.assignment.mixin.styl go-error 3:3: unexpected "=" in expression
 difftest/upstream/cases/operators.assignment.root.styl go-error 4:1: unexpected "=" in expression
-difftest/upstream/cases/operators.complex.styl go-error 13:3: unexpected character "?"
-difftest/upstream/cases/operators.equality.styl go-error 30:3: unexpected character "?"
+difftest/upstream/cases/operators.complex.styl go-error 3:3: property "foo" must appear inside a selector
+difftest/upstream/cases/operators.equality.styl go-error 36:3: unexpected ")" in expression
 difftest/upstream/cases/operators.in.styl diff
-difftest/upstream/cases/operators.precedence.styl go-error 46:3: unexpected character "?"
-difftest/upstream/cases/operators.styl go-error 62:3: unexpected character "?"
+difftest/upstream/cases/operators.precedence.styl diff
+difftest/upstream/cases/operators.styl go-error 99:3: cannot compare unit and string
 difftest/upstream/cases/operators.subscript.assign.styl go-error 2:1: cannot set key "0" on list "1 2": only object keys can be assigned
 difftest/upstream/cases/operators.subscript.range.styl go-error 13:3: unexpected ")" in expression
 difftest/upstream/cases/operators.subscript.styl go-error 2:3: unexpected ")" in expression
@@ -147,20 +139,18 @@ difftest/upstream/cases/regression.1182.styl go-error 8:5: unexpected "=" in exp
 difftest/upstream/cases/regression.1206.styl go-error 2:3: invalid hex color "#000FFFA"
 difftest/upstream/cases/regression.1214.styl go-error 2:3: unexpected ")" in expression
 difftest/upstream/cases/regression.1277.styl go-error 16:7: unexpected ")" in expression
-difftest/upstream/cases/regression.139.styl go-error 13:5: unexpected character "?"
 difftest/upstream/cases/regression.142.styl go-error 11:3: expected a property declaration, got ":nth-child(2)"
 difftest/upstream/cases/regression.156.styl go-error 2:3: undefined mixin "mixin" (did you mean "min"?)
-difftest/upstream/cases/regression.1572.styl go-error 2:3: unexpected character "?"
-difftest/upstream/cases/regression.1623.styl go-error 15:1: unexpected character "?"
+difftest/upstream/cases/regression.1572.styl go-error 7:5: undefined mixin "{declaration}"
+difftest/upstream/cases/regression.1623.styl go-error 41:17: expected a property declaration, got "*width: calcColumnWidth(i, grid-old-ie-delta)"
 difftest/upstream/cases/regression.212.styl go-error 8:3: unexpected ":" in expression
 difftest/upstream/cases/regression.220.styl go-error 3:3: cannot apply "+" to ident and string
 difftest/upstream/cases/regression.248.compressed.styl diff
 difftest/upstream/cases/regression.252.styl diff
 difftest/upstream/cases/regression.267.styl diff
 difftest/upstream/cases/regression.270.styl diff
-difftest/upstream/cases/regression.274.styl go-error 13:3: unexpected character "?"
+difftest/upstream/cases/regression.274.styl go-error 8:3: cannot compare color and color
 difftest/upstream/cases/regression.388.styl diff
-difftest/upstream/cases/regression.420.styl go-error 5:3: unexpected character "?"
 difftest/upstream/cases/regression.432.styl diff
 difftest/upstream/cases/regression.440.styl go-error 5:16: expected a property declaration, got ": raz"
 difftest/upstream/cases/regression.472.styl diff
@@ -176,9 +166,8 @@ difftest/upstream/cases/selectors.complex.styl go-error 2:3: unexpected characte
 difftest/upstream/cases/selectors.nested.styl go-error 42:3: unexpected character "."
 difftest/upstream/cases/selectors.pseudo.elements.styl diff
 difftest/upstream/cases/selectors.pseudo.styl diff
-difftest/upstream/cases/self-assignment.styl go-error 2:1: unexpected character "?"
 difftest/upstream/cases/supports.styl go-error 63:3: undefined mixin "body"
-difftest/upstream/cases/unicode-range.styl go-error 5:3: unexpected character "?"
+difftest/upstream/cases/unicode-range.styl go-error 5:3: unexpected "?" in expression
 difftest/upstream/cases/utf8.bom.styl diff
 difftest/upstream/cases/vargs.call.styl diff
 difftest/upstream/cases/vargs.styl diff

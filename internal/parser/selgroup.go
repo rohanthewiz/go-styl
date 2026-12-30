@@ -76,6 +76,7 @@ func groupSelectorLines(lines []*line) []*line {
 			lineNo:   ln.lineNo,
 			srcLine:  ln.srcLine,
 			srcCol:   ln.srcCol,
+			inFunc:   ln.inFunc,
 			children: lines[j].children,
 			lead:     lead,
 			trail:    lines[j].trail,

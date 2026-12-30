@@ -30,11 +30,33 @@ type line struct {
 	srcLine, srcCol int
 	children        []*line
 
+	// inFunc marks a line of a function or mixin body, outside any ruleset
+	// nested in it (see enterFunc). There `a + b` is an expression, the
+	// function's implicit return value.
+	inFunc bool
+
 	// Comments attached to the line (ParseWithComments only): lead ones
 	// become statements before the line's own statement, trail ones after
 	// it. Comments never enter the tree as lines of their own, so they
 	// can't turn a leaf into a block or split an if/else chain.
 	lead, trail []srcComment
+}
+
+// enterFunc marks the lines of a definition's body as function code, including
+// those inside its conditions and loops.
+func enterFunc(body []*line) {
+	for _, ln := range body {
+		ln.inFunc = true
+		if len(ln.children) == 0 {
+			continue
+		}
+		for _, kw := range []string{"if", "unless", "else", "for"} {
+			if wordPrefix(ln.text, kw) {
+				enterFunc(ln.children)
+				break
+			}
+		}
+	}
 }
 
 // Parse parses Stylus source into a Stylesheet AST. Comments are dropped.
@@ -261,6 +283,7 @@ func parseLine(ln *line) (ast.Stmt, error) {
 				if err != nil {
 					return nil, err
 				}
+				enterFunc(ln.children)
 				body, err := parseBlock(ln.children)
 				if err != nil {
 					return nil, err
@@ -363,14 +386,14 @@ func parseLine(ln *line) (ast.Stmt, error) {
 		}
 	}
 
-	// Variable assignment: name = expr  or  name ?= expr
-	if toks[0].Kind == token.IDENT && len(toks) >= 2 &&
-		(toks[1].Kind == token.ASSIGN || toks[1].Kind == token.ASSIGNQ) {
+	// Variable assignment: name = expr, name ?= expr, name += expr, …
+	if toks[0].Kind == token.IDENT && len(toks) >= 2 && isAssignOp(toks[1].Kind) {
 		val, err := parseExpr(toks[2:], ln.srcLine)
 		if err != nil {
 			return nil, err
 		}
-		return &ast.Assignment{Name: toks[0].Text, Op: toks[1].Kind, Value: val, Line: ln.srcLine, Col: ln.srcCol}, nil
+		op, val := expandAssign(toks[1], &ast.Ident{Name: toks[0].Text}, val)
+		return &ast.Assignment{Name: toks[0].Text, Op: op, Value: val, Line: ln.srcLine, Col: ln.srcCol}, nil
 	}
 
 	// Object member assignment: obj.key = expr, obj[k] = expr, a.b[c] = expr.
@@ -413,7 +436,7 @@ func parseLine(ln *line) (ast.Stmt, error) {
 
 	// `n is 5`, `not a`, `type(x) is 'unit'`: an expression, though it starts
 	// with a word the way a declaration does.
-	if e := exprStatement(toks, ln.srcLine); e != nil {
+	if e := exprStatement(toks, ln); e != nil {
 		return &ast.ExprStmt{X: e, Line: ln.srcLine, Col: ln.srcCol}, nil
 	}
 
@@ -476,7 +499,25 @@ func parseBlockMixinCall(ln *line) (ast.Stmt, bool, error) {
 	return &ast.MixinCall{Name: name, Args: args, Block: body, Line: ln.srcLine, Col: ln.srcCol}, true, nil
 }
 
-// parseMemberAssign recognizes `name(.key | [expr])+ (= | ?=) expr`. ok is
+func isAssignOp(k token.Kind) bool {
+	return k == token.ASSIGN || k == token.ASSIGNQ || k == token.OPASSIGN
+}
+
+// expandAssign returns the operator and value of an assignment to target. A
+// compound one is spelled out: `x *= 1 + 2` is `x = x * (1 + 2)`. As with any
+// assignment the result is bound in the current scope, so in a function or a
+// rule it leaves an outer `x` alone, as in Stylus.
+func expandAssign(op token.Token, target, val ast.Expr) (token.Kind, ast.Expr) {
+	if op.Kind != token.OPASSIGN {
+		return op.Kind, val
+	}
+	kinds := map[string]token.Kind{
+		"+=": token.PLUS, "-=": token.MINUS, "*=": token.STAR, "/=": token.SLASH, "%=": token.PERCENT,
+	}
+	return token.ASSIGN, &ast.Binary{Op: kinds[op.Text], L: target, R: val}
+}
+
+// parseMemberAssign recognizes `name(.key | [expr])+ (= | ?= | +=…) expr`. ok is
 // false when toks don't have that shape; err reports a malformed target or
 // value once the shape matched.
 func parseMemberAssign(toks []token.Token, ln *line) (ast.Stmt, bool, error) {
@@ -486,7 +527,7 @@ func parseMemberAssign(toks []token.Token, ln *line) (ast.Stmt, bool, error) {
 	if k := toks[1]; k.Kind != token.DOT && (k.Kind != token.LBRACKET || k.SpaceBefore) {
 		return nil, false, nil
 	}
-	// The first '=' or '?=' outside brackets and parentheses splits target
+	// The first assignment operator outside brackets and parentheses splits target
 	// from value.
 	depth := 0
 	eq := -1
@@ -496,7 +537,7 @@ func parseMemberAssign(toks []token.Token, ln *line) (ast.Stmt, bool, error) {
 			depth++
 		case token.RBRACKET, token.RPAREN, token.RBRACE:
 			depth--
-		case token.ASSIGN, token.ASSIGNQ:
+		case token.ASSIGN, token.ASSIGNQ, token.OPASSIGN:
 			if depth == 0 && eq < 0 {
 				eq = i
 			}
@@ -518,7 +559,8 @@ func parseMemberAssign(toks []token.Token, ln *line) (ast.Stmt, bool, error) {
 	if err != nil {
 		return nil, true, err
 	}
-	return &ast.MemberAssign{Target: target, Op: toks[eq].Kind, Value: val, Line: ln.srcLine, Col: ln.srcCol}, true, nil
+	op, val := expandAssign(toks[eq], target, val)
+	return &ast.MemberAssign{Target: target, Op: op, Value: val, Line: ln.srcLine, Col: ln.srcCol}, true, nil
 }
 
 // stripImportant removes a trailing `!important` (lexed as NOT IDENT("important"))

@@ -1,0 +1,51 @@
+// The ternary, compound assignment, and what a function returns.
+wide = true
+n = 4
+
+sign(x)
+  x > 0 ? plus : x < 0 ? minus : zero
+
+join-all(delim, list)
+  out = ''
+  for item, i in list
+    out += i ? delim + item : item
+
+total(list...)
+  sum = 0
+  sum += v for v in list
+
+add(a, b)
+  a + b
+
+less(a, b)
+  a - b
+
+maybe(x)
+  y = x * 2
+  y if x > 1
+
+.a
+  width wide ? 10px : 5px
+  margin wide ? 1px 2px : 0 auto
+  padding (wide ? 1px : 0) auto
+  top n is 4 and wide ? yes : no
+  left: wide ? n > 5 ? big : small : none
+  font foo(wide ? 1 : 2, 3), wide ? serif : mono
+  a sign(3) sign(-3) sign(0)
+  b join-all(', ', 1 2 3)
+  c total(1, 2, 3)
+  d add(1px, 2) less(5px, 2)
+  e maybe(3) maybe(1) == null
+
+n += 2
+.b
+  a n
+  n *= 2 + 1
+  b n
+.c
+  a n
+  n -= 1
+  n /= 2
+  b n
+  n %= 2
+  c n

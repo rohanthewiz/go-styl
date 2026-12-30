@@ -572,6 +572,8 @@ func isPureExpr(e ast.Expr) bool {
 		return isPureExpr(x.X)
 	case *ast.Binary:
 		return isPureExpr(x.L) && isPureExpr(x.R)
+	case *ast.Ternary:
+		return isPureExpr(x.Cond) && isPureExpr(x.Then) && isPureExpr(x.Else)
 	case *ast.List:
 		for _, it := range x.Items {
 			if !isPureExpr(it) {
@@ -648,6 +650,10 @@ func varRefs(e ast.Expr, scope *Scope) []string {
 		case *ast.Binary:
 			visit(x.L)
 			visit(x.R)
+		case *ast.Ternary:
+			visit(x.Cond)
+			visit(x.Then)
+			visit(x.Else)
 		case *ast.List:
 			for _, it := range x.Items {
 				visit(it)

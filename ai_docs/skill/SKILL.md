@@ -231,6 +231,10 @@ body
   font-family font
 ```
 
+`+= -= *= /= %=` combine and assign (`total += n`), also on object keys. Like `=`
+they bind in the current scope, so inside a rule or function an outer variable
+keeps its value.
+
 Lexical scoping: a ruleset/mixin/function body sees its enclosing scope and may
 shadow names locally.
 
@@ -248,6 +252,10 @@ x = w * 2 + 4px      // 24px   (result unit comes from the left operand)
 y = (100% / 3)        // 33.333…%
 z = 2 ** 10           // 1024
 ```
+
+**Ternary**: `cond ? a : b`. Each branch is a whole space list
+(`margin wide ? 1px 2px : 0 auto`), so parenthesize it to continue the value:
+`margin (wide ? 1px : 0) auto`.
 
 **`/` in property values is literal CSS** (`font 14px/1.5` stays `14px/1.5`,
 operands still evaluate) — parenthesize to divide: `margin (h / 2) w`.
@@ -377,7 +385,7 @@ golden(n)                          // block function
   return n * 1.618
 
 triple(n)                          // implicit return: the body's last
-  n * 3                            // expression is the value
+  n * 3                            // expression (or assignment) is the value
 
 size(w, h = w)                     // mixin; `h` defaults to `w`
   width w

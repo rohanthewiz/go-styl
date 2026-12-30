@@ -229,15 +229,24 @@ func (l *lexer) scanIdent() {
 	for l.pos < len(l.src) {
 		c := l.src[l.pos]
 		switch {
+		case c == '-' && l.peek(1) == '=' && l.peek(2) != '=' && l.pos > start:
+			// `x-=1` is `x -= 1`. (Stylus reads the name `x-`.)
+			l.emitIdent(start)
+			return
 		case isIdentPart(c):
 			l.pos++
 		case c == '{':
 			l.skipInterp()
 		default:
-			l.toks = append(l.toks, token.Token{Kind: token.IDENT, Text: string(l.src[start:l.pos]), Line: l.line, Col: start + 1})
+			l.emitIdent(start)
 			return
 		}
 	}
+	l.emitIdent(start)
+}
+
+// emitIdent emits the IDENT running from start to the current position.
+func (l *lexer) emitIdent(start int) {
 	l.toks = append(l.toks, token.Token{Kind: token.IDENT, Text: string(l.src[start:l.pos]), Line: l.line, Col: start + 1})
 }
 
@@ -325,12 +334,14 @@ func (l *lexer) gluedToOperand() bool {
 //	{x}            → interpolation (a lone expression)
 //	{x}-top        → interpolation (glued to a name on the right)
 //
+//	{a ? b : c}    → interpolation (the ':' belongs to the '?')
+//
 // ':' inside strings, parentheses, brackets or a nested group doesn't count.
-// go-styl has no ternary operator, so an expression can't contain a bare ':'.
 func (l *lexer) atObjectLiteral() bool {
 	depth := 0
 	var quote rune
 	colon := false
+	ternaries := 0 // `?` still waiting for its `:`
 	for i := l.pos; i < len(l.src); i++ {
 		c := l.src[i]
 		if quote != 0 {
@@ -357,8 +368,16 @@ func (l *lexer) atObjectLiteral() bool {
 				return false
 			}
 			return colon || strings.TrimSpace(string(l.src[l.pos+1:i])) == ""
+		case '?':
+			if depth == 1 && (i+1 >= len(l.src) || l.src[i+1] != '=') {
+				ternaries++
+			}
 		case ':':
-			if depth == 1 {
+			switch {
+			case depth != 1:
+			case ternaries > 0:
+				ternaries--
+			default:
 				colon = true
 			}
 		}
@@ -381,7 +400,8 @@ func (l *lexer) peekIsDigit(n int) bool { return unicode.IsDigit(l.peek(n)) }
 
 var twoCharOps = map[string]token.Kind{
 	"==": token.EQ, "!=": token.NEQ, "<=": token.LE, ">=": token.GE,
-	"&&": token.AND, "||": token.OR, "?=": token.ASSIGNQ,
+	"&&": token.AND, "||": token.OR, "?=": token.ASSIGNQ, ":=": token.ASSIGN,
+	"+=": token.OPASSIGN, "-=": token.OPASSIGN, "*=": token.OPASSIGN, "/=": token.OPASSIGN, "%=": token.OPASSIGN,
 	"**": token.POW, "..": token.DOTDOT, // ("..." is checked before this map)
 }
 
@@ -390,7 +410,7 @@ var oneCharOps = map[rune]token.Kind{
 	'/': token.SLASH, '%': token.PERCENT, '<': token.LT, '>': token.GT, '!': token.NOT,
 	'(': token.LPAREN, ')': token.RPAREN, '[': token.LBRACKET, ']': token.RBRACKET,
 	',': token.COMMA, ':': token.COLON, ';': token.SEMI, '&': token.AMP,
-	'}': token.RBRACE,
+	'}': token.RBRACE, '?': token.QUESTION,
 }
 
 // isIdentStart and isIdentPart follow Stylus's identifiers: a '$' may stand

@@ -12,7 +12,9 @@ import (
 // Grammar (low to high precedence):
 //
 //	value      := spaceList ("," spaceList)*          // comma list
-//	spaceList  := binary (binary)*                    // juxtaposition (space list)
+//	spaceList  := ternary (ternary)*                  // juxtaposition (space list)
+//	ternary    := binary ["?" spaceList ":" spaceList]
+//	             | "not" ternary                      // negates all of it
 //	binary     := unary (op unary)*                   // precedence-climbing
 //	             | "not" binary                       // negates all of it
 //	unary      := ("-" | "!" | "+") unary | primary
@@ -113,7 +115,7 @@ func (p *exprParser) parseValue() (ast.Expr, error) {
 
 // parseSpaceList handles juxtaposition: adjacent terms form a space-separated list.
 func (p *exprParser) parseSpaceList() (ast.Expr, error) {
-	first, err := p.parseBinary(0)
+	first, err := p.parseTernary()
 	if err != nil {
 		return nil, err
 	}
@@ -123,13 +125,51 @@ func (p *exprParser) parseSpaceList() (ast.Expr, error) {
 
 	items := []ast.Expr{first}
 	for startsTerm(p.cur().Kind) || p.unaryPos(p.pos) {
-		it, err := p.parseBinary(0)
+		it, err := p.parseTernary()
 		if err != nil {
 			return nil, err
 		}
 		items = append(items, it)
 	}
 	return &ast.List{Items: items, Comma: false}, nil
+}
+
+// parseTernary parses `cond ? a : b`, or just an operation. As in Stylus each
+// branch is a whole space list, so the last one takes everything up to a comma
+// or a closing bracket:
+//
+//	margin wide ? 1px 2px : 0 auto     margin: 1px 2px   or   margin: 0 auto
+//	margin (wide ? 1px : 0) auto       margin: 1px auto  or   margin: 0 auto
+//
+// A leading `not` negates the result, not the condition; use `!` or
+// parentheses for that.
+func (p *exprParser) parseTernary() (ast.Expr, error) {
+	if p.notPrefixAt(p.pos) {
+		p.next()
+		x, err := p.parseTernary()
+		if err != nil {
+			return nil, err
+		}
+		return &ast.Unary{Op: token.NOT, X: x}, nil
+	}
+	cond, err := p.parseBinary(0)
+	if err != nil || p.cur().Kind != token.QUESTION {
+		return cond, err
+	}
+	p.next()
+	then, err := p.parseSpaceList()
+	if err != nil {
+		return nil, err
+	}
+	if p.cur().Kind != token.COLON {
+		return nil, diag.Errorf(p.line, 0, "expected ':' after the first value of '?'")
+	}
+	p.next()
+	els, err := p.parseSpaceList()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.Ternary{Cond: cond, Then: then, Else: els}, nil
 }
 
 // unaryPos reports whether the operator at index i is a sign-prefix that begins a

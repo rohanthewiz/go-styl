@@ -31,8 +31,8 @@ func TestFormat(t *testing.T) {
 		},
 		{
 			name: "assignment and parameter-default spacing",
-			in:   "x=1\ny  ?=2\nobj = {a: 1}\nobj.a=2\nm(a=1,b  =  f(1,2), c...)\n  width a\nif x==1\n  z = 1\n",
-			want: "x = 1\ny ?= 2\nobj = {a: 1}\nobj.a = 2\nm(a = 1, b = f(1, 2), c...)\n  width a\nif x==1\n  z = 1\n",
+			in:   "x=1\ny  ?=2\nx+=1\nx  *=2 ,3\nobj = {a: 1}\nobj.a+=2\nobj.a=2\nm(a=1,b  =  f(1,2), c...)\n  width a\nif x==1\n  z = 1\n",
+			want: "x = 1\ny ?= 2\nx += 1\nx *= 2, 3\nobj = {a: 1}\nobj.a += 2\nobj.a = 2\nm(a = 1, b = f(1, 2), c...)\n  width a\nif x==1\n  z = 1\n",
 		},
 		{
 			name: "comma spacing in values, not in selectors, strings or url()",

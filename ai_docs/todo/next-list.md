@@ -38,11 +38,6 @@ Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
 
-- **N-058** · raised `2026-1230-0223-go-styl-word-operators` · value medium
-  Ternary `x ? a : b`, and `+=` `-=` `*=` `/=` `%=`. All are errors today.
-  `atObjectLiteral` in the lexer relies on there being no ternary (a bare `:`
-  marks an object).
-
 - **N-059** · raised `2026-1230-0223-go-styl-word-operators` · value medium
   Property lookup: `height @width`, `margin-left -(@width / 2)`, looking
   outward through the enclosing rules. An error today.
@@ -135,6 +130,21 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-058** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1450-go-styl-n058-n059-n060-operators-lookup-units`
+  `cond ? a : b` (`ast.Ternary`, `parseTernary`): each branch is a space list,
+  as in Stylus, and only the chosen one runs. `+=` `-=` `*=` `/=` `%=` are
+  parsed as `x = x + (…)`, for variables and object keys, so the evaluator
+  needed nothing; `:=` is `=`. `atObjectLiteral` tells a ternary's `:` from
+  an object's by the `?` before it.
+  - Found on the way: a function ending in an assignment returns the value
+    assigned, one ending in a condition with no branch taken returns null
+    whatever came before, and `a + b` in a function's body is its result
+    rather than a property `a`.
+  - Deliberate differences (README): a trailing `!important` covers both
+    branches. `x-=1` is `x -= 1`.
+  - `ternary_test.go`, `difftest/corpus/ternary-assign.styl`. Upstream suite
+    162 → 173.
 
 - **N-057** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1443-go-styl-n055-n056-n057-extend-media-dollar-vars`
   `$` is an identifier character in the lexer, so `$name` works for

@@ -98,16 +98,19 @@ func foldLines(body string) string {
 }
 
 // objectOpener reports whether the text before a `{` on its line (prefix)
-// places the brace in value position: after `=`, `(` or `,`, or after the
-// `return` keyword.
+// places the brace in value position: after `=`, `(` or `,`, after the `?` or
+// `:` of a ternary, or after the `return` keyword.
 func objectOpener(prefix []rune) bool {
 	s := strings.TrimRight(string(prefix), " \t")
 	if s == "" {
 		return false
 	}
 	switch s[len(s)-1] {
-	case '=', '(', ',':
+	case '=', '(', ',', '?':
 		return true
+	case ':':
+		// The second branch of a ternary, not `prop: {`.
+		return strings.Contains(s, "?")
 	}
 	t := strings.TrimSpace(s)
 	return t == "return"

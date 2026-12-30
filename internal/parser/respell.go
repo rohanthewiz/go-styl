@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/rohanthewiz/go-styl/internal/ast"
-	"github.com/rohanthewiz/go-styl/internal/token"
 )
 
 // Statement spelling: the second half of `styl fmt`, run on the re-indented
@@ -262,12 +261,11 @@ func respellStmt(code string, s ast.Stmt, form *bool) (string, bool) {
 		if !strings.HasPrefix(code, n.Name) {
 			return "", false
 		}
-		op := "="
-		if n.Op == token.ASSIGNQ {
-			op = "?="
-		}
+		// The AST has a compound assignment as `x = x + …`, so the operator is
+		// read from the text.
 		rest := strings.TrimLeft(code[len(n.Name):], " \t")
-		if !strings.HasPrefix(rest, op) || strings.HasPrefix(rest[len(op):], "=") {
+		op := assignPrefix(rest)
+		if op == "" || strings.HasPrefix(rest[len(op):], "=") {
 			return "", false
 		}
 		return n.Name + " " + op + " " + commaSpace(strings.TrimLeft(rest[len(op):], " \t")), true
@@ -422,7 +420,18 @@ func isAssignEq(r []rune, i int) bool {
 	return i+1 >= len(r) || r[i+1] != '='
 }
 
-// assignOp finds a member assignment's operator (`=` or `?=`) outside
+// assignPrefix returns the assignment operator s starts with, or "".
+func assignPrefix(s string) string {
+	if strings.HasPrefix(s, "=") {
+		return "="
+	}
+	if len(s) > 1 && s[1] == '=' && strings.IndexByte("?:+-*/%", s[0]) >= 0 {
+		return s[:2]
+	}
+	return ""
+}
+
+// assignOp finds a member assignment's operator (`=`, `?=`, `+=`, …) outside
 // strings and brackets, returning its rune span in s (as byte offsets), or
 // -1.
 func assignOp(s string) (start, end int) {
@@ -442,9 +451,9 @@ func assignOp(s string) (start, end int) {
 				return -1, -1
 			}
 			from := i
-			if i > 0 && runes[i-1] == '?' {
+			if i > 0 && strings.ContainsRune("?:+-*/%", runes[i-1]) {
 				from = i - 1
-			} else if i > 0 && strings.ContainsRune("=!<>:", runes[i-1]) {
+			} else if i > 0 && strings.ContainsRune("=!<>", runes[i-1]) {
 				return -1, -1
 			}
 			return len(string(runes[:from])), len(string(runes[:i+1]))

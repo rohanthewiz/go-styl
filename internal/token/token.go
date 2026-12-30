@@ -21,23 +21,25 @@ const (
 	AT     // at-keyword including '@', e.g. "@media"
 
 	// Operators
-	ASSIGN  // =
-	ASSIGNQ // ?=  (define if not already defined)
-	PLUS    // +
-	MINUS   // -
-	STAR    // *
-	POW     // **
-	SLASH   // /
-	PERCENT // %
-	EQ      // ==
-	NEQ     // !=
-	LT      // <
-	GT      // >
-	LE      // <=
-	GE      // >=
-	AND     // &&
-	OR      // ||
-	NOT     // !
+	ASSIGN   // =
+	ASSIGNQ  // ?=  (define if not already defined)
+	OPASSIGN // += -= *= /= %=  (Text says which)
+	PLUS     // +
+	MINUS    // -
+	STAR     // *
+	POW      // **
+	SLASH    // /
+	PERCENT  // %
+	EQ       // ==
+	NEQ      // !=
+	LT       // <
+	GT       // >
+	LE       // <=
+	GE       // >=
+	AND      // &&
+	OR       // ||
+	NOT      // !
+	QUESTION // ?  (ternary: cond ? a : b)
 
 	// Punctuation
 	LPAREN   // (
@@ -73,7 +75,7 @@ type Token struct {
 var kindNames = map[Kind]string{
 	ILLEGAL: "ILLEGAL", EOF: "EOF", NEWLINE: "NEWLINE", INDENT: "INDENT", DEDENT: "DEDENT",
 	IDENT: "IDENT", NUMBER: "NUMBER", STRING: "STRING", COLOR: "COLOR", AT: "AT",
-	ASSIGN: "ASSIGN", ASSIGNQ: "ASSIGNQ", PLUS: "PLUS", MINUS: "MINUS", STAR: "STAR",
+	ASSIGN: "ASSIGN", ASSIGNQ: "ASSIGNQ", OPASSIGN: "OPASSIGN", QUESTION: "QUESTION", PLUS: "PLUS", MINUS: "MINUS", STAR: "STAR",
 	POW: "POW", SLASH: "SLASH", PERCENT: "PERCENT", EQ: "EQ", NEQ: "NEQ", LT: "LT", GT: "GT",
 	LE: "LE", GE: "GE", AND: "AND", OR: "OR", NOT: "NOT",
 	LPAREN: "LPAREN", RPAREN: "RPAREN", LBRACKET: "LBRACKET", RBRACKET: "RBRACKET",

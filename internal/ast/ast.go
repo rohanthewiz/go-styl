@@ -42,7 +42,9 @@ type Declaration struct {
 	ValueLine, ValueCol int  // 1-based source position of the value
 }
 
-// Assignment binds a variable, e.g. `base = 10px` or `x ?= 1`.
+// Assignment binds a variable, e.g. `base = 10px` or `x ?= 1`. A compound one
+// (`x += 1`) is parsed as what it means, `x = x + (1)`, so Op is never one of
+// those operators.
 type Assignment struct {
 	Name      string
 	Op        token.Kind // token.ASSIGN or token.ASSIGNQ
@@ -300,6 +302,11 @@ type Binary struct {
 	InText bool
 }
 
+// Ternary is `Cond ? Then : Else`. Only the branch chosen is evaluated.
+type Ternary struct {
+	Cond, Then, Else Expr
+}
+
 // Call is a function/mixin invocation, e.g. rgba(0, 0, 0, 0.5).
 type Call struct {
 	Name string
@@ -347,6 +354,7 @@ func (*StringLit) exprNode() {}
 func (*Ident) exprNode()     {}
 func (*Unary) exprNode()     {}
 func (*Binary) exprNode()    {}
+func (*Ternary) exprNode()   {}
 func (*Call) exprNode()      {}
 func (*List) exprNode()      {}
 func (*Index) exprNode()     {}

@@ -281,7 +281,14 @@ func (ev *evaluator) execStmt(stmt ast.Stmt, ctx *execCtx) error {
 func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 	switch s := stmt.(type) {
 	case *ast.Assignment:
-		return ev.evalAssignment(s, ctx.scope)
+		if err := ev.evalAssignment(s, ctx.scope); err != nil {
+			return err
+		}
+		if ctx.pure {
+			// A function ending in an assignment returns the value assigned.
+			ctx.ret, _ = ctx.scope.Get(s.Name)
+		}
+		return nil
 	case *ast.MemberAssign:
 		return ev.evalMemberAssign(s, ctx.scope)
 	case *ast.Declaration:
@@ -435,6 +442,9 @@ func (ev *evaluator) evalRuleSet(rs *ast.RuleSet, ctx *execCtx) error {
 // evalIf evaluates the first true branch (or the else body) in the current
 // context, so its declarations/assignments take effect where the if appears.
 func (ev *evaluator) evalIf(s *ast.If, ctx *execCtx) error {
+	// The implicit return is the last statement's value, so when that is a
+	// condition with no branch taken there is none, whatever came before.
+	ctx.ret = nil
 	for _, br := range s.Branches {
 		cond, err := ev.evalExpr(br.Cond, ctx.scope)
 		if err != nil {
@@ -453,6 +463,7 @@ func (ev *evaluator) evalIf(s *ast.If, ctx *execCtx) error {
 // evalFor iterates the value list, binding the loop variable(s) and running the
 // body once per item in the current context.
 func (ev *evaluator) evalFor(s *ast.For, ctx *execCtx) error {
+	ctx.ret = nil // as in evalIf: a loop that never runs has no value
 	iter, err := ev.evalExpr(s.Iterable, ctx.scope)
 	if err != nil {
 		return err
@@ -758,6 +769,15 @@ func (ev *evaluator) evalExpr(e ast.Expr, scope *Scope) (value.Value, error) {
 			return ev.evalBinary(x, scope)
 		}
 		return ev.checkValue(ev.evalBinary(x, scope))
+	case *ast.Ternary:
+		cond, err := ev.evalExpr(x.Cond, scope)
+		if err != nil {
+			return nil, err
+		}
+		if value.Truthy(cond) {
+			return ev.evalExpr(x.Then, scope)
+		}
+		return ev.evalExpr(x.Else, scope)
 	case *ast.List:
 		items := make([]value.Value, len(x.Items))
 		for i, it := range x.Items {
@@ -822,6 +842,8 @@ func refsVariable(e ast.Expr, scope *Scope) bool {
 		return refsVariable(x.X, scope)
 	case *ast.Binary:
 		return refsVariable(x.L, scope) || refsVariable(x.R, scope)
+	case *ast.Ternary:
+		return refsVariable(x.Cond, scope) || refsVariable(x.Then, scope) || refsVariable(x.Else, scope)
 	case *ast.List:
 		for _, it := range x.Items {
 			if refsVariable(it, scope) {

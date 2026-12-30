@@ -274,7 +274,7 @@ func (ev *evaluator) evalFeatureValue(text string, scope *Scope) (string, error)
 	return value.Deref(v).CSS(ev.opts.Pretty), nil
 }
 
-// computes reports whether e has arithmetic in it. A bare `16/9` is a ratio.
+// computes reports whether e has arithmetic or a choice in it. A bare `16/9` is a ratio.
 func computes(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.Binary:
@@ -285,6 +285,8 @@ func computes(e ast.Expr) bool {
 		case token.PLUS, token.MINUS, token.STAR, token.POW, token.SLASH, token.PERCENT:
 			return true
 		}
+	case *ast.Ternary:
+		return true
 	case *ast.List:
 		for _, it := range x.Items {
 			if computes(it) {

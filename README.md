@@ -15,6 +15,9 @@ Under active development -- consider this Alpha. The compiler currently supports
 - Compile-time **variables** (inlined, with lexical scoping) and `?=` conditional
   assignment. A name may contain `$` (`$size = 10px`), which is part of the name
 - Unit-aware **arithmetic** (`+ - * / %`) and comparisons
+- **Choice**: `cond ? a : b`, where each branch may be a list
+  (`margin wide ? 1px 2px : 0`), and compound assignment (`+=`, `-=`, `*=`,
+  `/=`, `%=`), also on object keys
 - **Logic**, as symbols or words: `==`/`is`, `!=`/`isnt`/`is not`, `&&`/`and`,
   `||`/`or`, `!`/`not`, `in`/`not in`, `is a` (`x is a 'unit'`) and
   `is defined`. `and`/`or` skip the right side when the left decides and give
@@ -968,6 +971,9 @@ CSS, go-styl chooses differently on purpose:
 - **A `;` inside parentheses is kept** in both syntaxes
   (`url(data:image/png;base64,…)`); Stylus fails to parse an unquoted data
   URI.
+- **`!important` belongs to the declaration.** In
+  `color x ? red : blue !important` both colors get it; Stylus only gives it to
+  the last branch.
 - **`-$size` negates.** Stylus reads it as a name of its own and prints
   `-$size`. A plain name keeps Stylus's reading: `-size` is the word `-size`,
   since CSS has such words (`-webkit-box`); write `-(size)` or `$size`.

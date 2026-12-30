@@ -125,14 +125,19 @@ func (p *exprParser) notPrefixAt(i int) bool {
 //	n is 5          not the property "n" with the value "is 5"
 //	not a
 //	type(x) is 'unit'
+//	a + b            in a function's body
 //
 // The line qualifies when it parses as one operation, not a list
 // (`color x or red` is a list, so a declaration), and either a word operator
 // joins its first operand or it starts with a call, since a property name is
 // never glued to a '('. An explicit colon always makes a declaration.
 //
+// In a function's body a `+` or `-` after the first name also makes one,
+// unless it is a sign: `margin -5px` is a declaration anywhere. (The other
+// operators can't start a value, so those lines never read as declarations.)
+//
 // nil means the line is not such an expression.
-func exprStatement(toks []token.Token, line int) ast.Expr {
+func exprStatement(toks []token.Token, ln *line) ast.Expr {
 	if len(toks) < 3 || toks[0].Kind != token.IDENT || toks[1].Kind == token.COLON {
 		return nil
 	}
@@ -141,7 +146,7 @@ func exprStatement(toks []token.Token, line int) ast.Expr {
 	call := toks[1].Kind == token.LPAREN && !toks[1].SpaceBefore
 	if !call {
 		scan := &exprParser{toks: toks}
-		found := scan.notPrefixAt(0)
+		found := scan.notPrefixAt(0) || ln.inFunc && infixBP(toks[1].Kind) > 0 && !scan.unaryPos(1)
 		for i := 1; i < len(toks) && !found; i++ {
 			_, found = scan.wordOpAt(i)
 		}
@@ -149,12 +154,12 @@ func exprStatement(toks []token.Token, line int) ast.Expr {
 			return nil
 		}
 	}
-	e, err := parseExpr(toks, line)
+	e, err := parseExpr(toks, ln.srcLine)
 	if err != nil {
 		return nil
 	}
 	switch e.(type) {
-	case *ast.Unary, *ast.Binary:
+	case *ast.Unary, *ast.Binary, *ast.Ternary:
 		return e
 	}
 	return nil
