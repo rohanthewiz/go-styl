@@ -239,12 +239,23 @@ var autoNotePrefixes = []string{"diff", "go-error", "stylus-error"}
 // autoNote describes an outcome in one stable line: the status, plus the
 // error where there is one. Output excerpts are left out, since they change
 // with every unrelated fix; the test prints them when they matter.
-func autoNote(o outcome) string {
+//
+// The baseline is committed, so a note must not depend on the machine that
+// wrote it: an imported file's error names it by absolute path, which is cut
+// back to a repo-relative one.
+func autoNote(t *testing.T, o outcome) string {
+	t.Helper()
 	if o.status == "diff" {
 		return "diff"
 	}
-	msg := firstLine(o.detail)
-	// Drop the file name from go-styl's "path:line:col: message".
+	root, err := filepath.Abs(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := strings.TrimPrefix(firstLine(o.detail), "go-styl: ")
+	msg = strings.ReplaceAll(msg, root+string(filepath.Separator), "")
+	// The entry names the case file, so the message's own mention of it
+	// ("path:line:col: …") is redundant.
 	if _, rest, ok := strings.Cut(msg, filepath.Base(o.file)+":"); ok {
 		msg = rest
 	}
@@ -269,7 +280,7 @@ func writeKnownDiffs(t *testing.T, file string, outcomes []outcome, old map[stri
 		}
 		note := old[o.file]
 		if isAutoNote(note) {
-			note = autoNote(o)
+			note = autoNote(t, o)
 		}
 		fmt.Fprintf(&b, "%s %s\n", o.file, note)
 	}

@@ -109,7 +109,7 @@ difftest/upstream/cases/import.clone.styl go-error 2:3: @import "name": file not
 difftest/upstream/cases/import.comments.styl diff
 difftest/upstream/cases/import.glob.styl diff
 difftest/upstream/cases/import.literal.styl diff
-difftest/upstream/cases/import.lookup.styl go-error go-styl: /Users/ro/projs/go/go-styl/difftest/upstream/cases/import.lookup/index.styl:1:1: @import "lookup-a": file not found
+difftest/upstream/cases/import.lookup.styl go-error difftest/upstream/cases/import.lookup/index.styl:1:1: @import "lookup-a": file not found
 difftest/upstream/cases/import.mixins.transparent.styl diff
 difftest/upstream/cases/import.namespace.styl diff
 difftest/upstream/cases/import.ordering.styl go-error 7:1: @import "dir + \"/two\"": file not found
