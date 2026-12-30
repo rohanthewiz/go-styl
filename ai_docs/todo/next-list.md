@@ -38,14 +38,6 @@ Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
 
-- **N-055** · raised `2026-1230-0223-go-styl-word-operators` · value medium
-  `@extend` completeness, all silent. `applyExtends` (`internal/eval/eval.go`)
-  grafts onto matching rules once, so chains are lost (`.c` extends `.b`
-  extends `.a`: `.c` misses `.a`'s rules). `@extend .a, .b` matches nothing,
-  because the list is looked up as one selector. Extending `form` doesn't
-  reach `form button`. A target that doesn't exist is ignored; Stylus errors
-  unless it is marked `!optional`.
-
 - **N-056** · raised `2026-1230-0223-go-styl-word-operators` · value medium
   `@media` composition. Silent: a variable holding a whole query
   (`mq = "screen and (min-width: 1px)"`, `@media mq`) prints `@media mq`.
@@ -155,6 +147,22 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-055** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1443-go-styl-n055-n056-n057-extend-media-dollar-vars`
+  `@extend` resolves on the tree of rules as nested in the source
+  (`internal/eval/extend.go`), once the sheet has run. Chains, lists of
+  targets, rules nested in the target, an `@extend` nested in the target and
+  `!optional` all work; a target no rule has is an error. `styl migrate` uses
+  the same resolution, so rules it had to hoist follow too; a missing target
+  is still a note there.
+  - As in Stylus, it reaches the rules above it. A target defined only below
+    still works (an error in Stylus; README).
+  - A placeholder is hidden wherever it stands (`.a $in` used to be printed),
+    and one defined twice is extended in both places.
+  - Cycles end: no request is followed twice on one path. A sandbox charges
+    every selector gained to its output budget.
+  - `extend_test.go`, `difftest/corpus/extend-chains.styl`. Upstream suite
+    144 → 153.
 
 - **N-054** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix`
   `arguments` is bound in every mixin and function (`bindParams`): the values

@@ -284,17 +284,26 @@ func parseLine(ln *line) (ast.Stmt, error) {
 		return parsePostfix(ln, head, mods)
 	}
 
-	// @extend / @extends <selector-or-$placeholder>
-	if wordPrefix(text, "@extend") || wordPrefix(text, "@extends") {
-		kw := "@extend"
-		if wordPrefix(text, "@extends") {
-			kw = "@extends"
+	// @extend / @extends <selector-or-$placeholder>, …
+	for _, kw := range []string{"@extend", "@extends"} {
+		if !wordPrefix(text, kw) {
+			continue
 		}
-		target := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(text[len(kw):]), ";"))
-		if target == "" {
-			return nil, diag.Errorf(ln.srcLine, ln.srcCol, "@extend requires a selector")
+		ext := &ast.Extend{Line: ln.srcLine, Col: ln.srcCol}
+		for _, sel := range splitSelectors(strings.TrimSuffix(text[len(kw):], ";")) {
+			t := ast.ExtendTarget{Selector: sel}
+			if head, ok := strings.CutSuffix(sel, "!optional"); ok {
+				t = ast.ExtendTarget{Selector: strings.TrimSpace(head), Optional: true}
+			}
+			if t.Selector == "" {
+				return nil, diag.Errorf(ln.srcLine, ln.srcCol, "%s requires a selector", kw)
+			}
+			ext.Targets = append(ext.Targets, t)
 		}
-		return &ast.Extend{Target: target, Line: ln.srcLine, Col: ln.srcCol}, nil
+		if ext.Targets == nil {
+			return nil, diag.Errorf(ln.srcLine, ln.srcCol, "%s requires a selector", kw)
+		}
+		return ext, nil
 	}
 
 	// @import / @require <string | url(...)>. @require shares @import's

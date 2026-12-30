@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
-	"slices"
 	"strings"
 
 	"github.com/rohanthewiz/go-styl/internal/ast"
@@ -47,13 +46,6 @@ type Options struct {
 	Sandbox *Sandbox
 }
 
-// extendReq records a pending @extend: graft Extenders onto every rule matching
-// Target (a selector or "$placeholder" name).
-type extendReq struct {
-	extenders []string
-	target    string
-}
-
 // maxCallDepth bounds function/mixin call nesting so runaway recursion
 // (a mixin calling itself without a base case) errors instead of exhausting
 // the process stack.
@@ -65,17 +57,16 @@ const maxCallDepth = 256
 const maxSelectors = 16384
 
 type evaluator struct {
-	opts         Options
-	out          []css.Node           // top-level output nodes in encounter order
-	rules        []*css.Rule          // every rule created (any nesting), for @extend lookup
-	placeholders map[string]*css.Rule // $name -> placeholder rule
-	extends      []extendReq
-	importing    map[string]bool // absolute paths currently being imported (cycle guard)
-	required     map[string]bool // paths already pulled in by @require (import-once set)
-	depth        int             // current function/mixin call depth
-	deps         []string        // resolved paths of every inlined @import, in order
-	customProps  map[string]bool // variable names exposed as CSS custom properties
-	rootScope    *Scope          // the stylesheet's root scope (custom props bind here)
+	opts        Options
+	out         []css.Node      // top-level output nodes in encounter order
+	rules       []*css.Rule     // every rule created (any nesting), for selector-exists()
+	ext         evalExtends     // the same rules as nested in the source, for @extend
+	importing   map[string]bool // absolute paths currently being imported (cycle guard)
+	required    map[string]bool // paths already pulled in by @require (import-once set)
+	depth       int             // current function/mixin call depth
+	deps        []string        // resolved paths of every inlined @import, in order
+	customProps map[string]bool // variable names exposed as CSS custom properties
+	rootScope   *Scope          // the stylesheet's root scope (custom props bind here)
 	// cur is the context of the statement executing now. Expression
 	// evaluation only carries a scope, so the built-ins that read or change
 	// where they are called from — selector(), current-media(),
@@ -218,15 +209,15 @@ func EvaluateFull(sheet *ast.Stylesheet, opts Options) (cssOut, mapJSON string, 
 // duplicate-merge pass). The evaluator carries the import deps and root scope.
 func evalNodes(sheet *ast.Stylesheet, opts Options) (*evaluator, []css.Node, error) {
 	ev := &evaluator{
-		opts:         opts,
-		placeholders: map[string]*css.Rule{},
-		importing:    map[string]bool{},
-		required:     map[string]bool{},
-		customProps:  map[string]bool{},
+		opts:        opts,
+		importing:   map[string]bool{},
+		required:    map[string]bool{},
+		customProps: map[string]bool{},
 	}
 	for _, name := range opts.CustomProperties {
 		ev.customProps[name] = true
 	}
+	ev.ext.pretty = opts.Pretty
 	ev.rootScope = NewScope()
 	ctx := &execCtx{scope: ev.rootScope, dir: opts.BaseDir, file: opts.Filename}
 	ctx.sink = &ev.out
@@ -251,53 +242,6 @@ func evalNodes(sheet *ast.Stylesheet, opts Options) (*evaluator, []css.Node, err
 		nodes = css.MergeDuplicates(nodes)
 	}
 	return ev, nodes, nil
-}
-
-// applyExtends grafts each @extend's selectors onto every matching target rule.
-//
-// In a sandbox the grafted selector text is charged against MaxOutputBytes
-// as it accrues: N extends of a selector shared by M rules graft N*M
-// selector lists, so a sheet that ran in few steps could otherwise build a
-// huge tree here, before the final output check ever sees it.
-func (ev *evaluator) applyExtends() error {
-	limit := 0
-	if sb := ev.opts.Sandbox; sb != nil {
-		limit = sb.MaxOutputBytes
-	}
-	grafted := 0
-	for _, ex := range ev.extends {
-		exBytes := 0
-		for _, e := range ex.extenders {
-			exBytes += len(e) + 1
-		}
-		targets := ev.findExtendTargets(ex.target)
-		for _, t := range targets {
-			t.Extenders = append(t.Extenders, ex.extenders...)
-			grafted += exBytes
-			if limit > 0 && grafted > limit {
-				return limitErr("@extend output exceeds %d bytes", limit)
-			}
-		}
-	}
-	return nil
-}
-
-// findExtendTargets returns the rules an @extend should attach to: the registered
-// placeholder for a "$name" target, otherwise every rule carrying that selector.
-func (ev *evaluator) findExtendTargets(target string) []*css.Rule {
-	if strings.HasPrefix(target, "$") {
-		if r, ok := ev.placeholders[target]; ok {
-			return []*css.Rule{r}
-		}
-		return nil
-	}
-	var out []*css.Rule
-	for _, r := range ev.rules {
-		if slices.Contains(r.Selectors, target) {
-			out = append(out, r)
-		}
-	}
-	return out
 }
 
 // execBlock executes a list of statements within ctx, stopping early if a return
@@ -466,14 +410,9 @@ func (ev *evaluator) evalRuleSet(rs *ast.RuleSet, ctx *execCtx) error {
 		Selectors: combined,
 		Pos:       css.Pos{Line: rs.Line, Col: rs.Col, File: ctx.file},
 	}
-	if allPlaceholders(combined) {
-		rule.Placeholder = true
-		for _, s := range combined {
-			ev.placeholders[s] = rule
-		}
-	}
 	*ctx.sink = append(*ctx.sink, rule)
 	ev.rules = append(ev.rules, rule)
+	ev.ext.track(rule, combined, selfs, ev.ext.nodeOf(ctx), false)
 
 	child := &execCtx{scope: ctx.scope.Child(), rule: rule, parents: combined, sink: ctx.sink, dir: ctx.dir, file: ctx.file, mixin: ctx.mixin,
 		stack: append(ctx.stack[:len(ctx.stack):len(ctx.stack)], selfs), media: ctx.media, prefix: ctx.prefix, block: ctx.block}

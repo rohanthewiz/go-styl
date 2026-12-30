@@ -144,14 +144,12 @@ type mnode struct {
 	imp       *mfile
 	line, col int
 
-	// @extend bookkeeping (mRule only). abs is the rule's fully combined
-	// selector list, what an @extend target is matched against. rootLevel
-	// means sels are absolute too (no enclosing style rule), so extenders
-	// can be added to the list. ext holds the extenders added.
-	abs         []string
-	rootLevel   bool
-	placeholder bool
-	ext         []string
+	// @extend bookkeeping (mRule only). ext is the rule's node in the
+	// @extend graph (extend.go), which knows its combined selectors.
+	// rootLevel means sels are absolute too (no enclosing style rule), so
+	// extending selectors can be added to the list.
+	ext       *extNode
+	rootLevel bool
 }
 
 // hoist is a node lifted out of nesting: it goes to the root after the
@@ -159,14 +157,6 @@ type mnode struct {
 type hoist struct {
 	chain []string
 	node  *mnode
-}
-
-// mExtend is a pending @extend, resolved once the whole tree exists.
-type mExtend struct {
-	target    string
-	extenders []string
-	file      string
-	line, col int
 }
 
 // mctx is where a migrate step writes: the evaluator context (scope,
@@ -186,8 +176,7 @@ type migrator struct {
 	root    *mnode
 	pending []hoist
 	notes   []MigrateNote
-	extends []mExtend
-	rules   []*mnode // every mRule, for @extend lookup
+	rules   []*mnode // every mRule, for applyExtends
 
 	// Root variables exposed as custom properties, in definition order.
 	// varOf is keyed by the Stylus name; only a name's first root binding
@@ -226,13 +215,13 @@ type migrator struct {
 // Migrate converts a parsed stylesheet to modern, nested CSS.
 func Migrate(sheet *ast.Stylesheet, opts MigrateOptions) (MigrateResult, error) {
 	ev := &evaluator{
-		opts:         opts.Options,
-		placeholders: map[string]*css.Rule{},
-		importing:    map[string]bool{},
-		required:     map[string]bool{},
-		customProps:  map[string]bool{},
+		opts:        opts.Options,
+		importing:   map[string]bool{},
+		required:    map[string]bool{},
+		customProps: map[string]bool{},
 	}
 	ev.rootScope = NewScope()
+	ev.ext.pretty = true
 	m := &migrator{
 		ev:         ev,
 		opts:       opts,
@@ -265,7 +254,9 @@ func Migrate(sheet *ast.Stylesheet, opts MigrateOptions) (MigrateResult, error) 
 		return MigrateResult{}, err
 	}
 	m.flush(m.root)
-	m.applyExtends()
+	if err := m.applyExtends(); err != nil {
+		return MigrateResult{}, err
+	}
 	// render can add notes (frozen :root values, dropped or moved
 	// imports), so it runs before m.notes is read.
 	if opts.Split {
@@ -349,7 +340,7 @@ func (m *migrator) execInner(stmt ast.Stmt, mc *mctx) error {
 	case *ast.AtRule:
 		return m.atRule(s, mc)
 	case *ast.Extend:
-		return m.extend(s, mc)
+		return m.ev.evalExtend(s, mc.ec) // resolved by applyExtends
 	case *ast.Comment:
 		m.comment(s, mc)
 		return nil
@@ -830,7 +821,9 @@ func (m *migrator) ruleSet(rs *ast.RuleSet, mc *mctx) error {
 		return fmt.Errorf("combined selector count exceeds %d — runaway selector nesting?", maxSelectors)
 	}
 
-	node := &mnode{kind: mRule, abs: combined, placeholder: allPlaceholders(combined)}
+	rule := scratchRule(combined)
+	m.ev.ext.track(rule, combined, selfs, m.ev.ext.nodeOf(ec), false)
+	node := &mnode{kind: mRule, ext: m.ev.ext.byRule[rule]}
 	m.rules = append(m.rules, node)
 	switch rel, ok := relativize(selfs, ec.parents); {
 	case !mc.inRule:
@@ -849,7 +842,7 @@ func (m *migrator) ruleSet(rs *ast.RuleSet, mc *mctx) error {
 		m.hoistNode(mc, node)
 	}
 
-	child := &execCtx{scope: ec.scope.Child(), rule: scratchRule(combined), parents: combined, sink: ec.sink,
+	child := &execCtx{scope: ec.scope.Child(), rule: rule, parents: combined, sink: ec.sink,
 		dir: ec.dir, file: ec.file, mixin: ec.mixin,
 		stack: append(ec.stack[:len(ec.stack):len(ec.stack)], selfs), media: ec.media, prefix: ec.prefix, block: ec.block}
 	if err := m.walk(rs.Body, &mctx{ec: child, node: node, chain: mc.chain, inRule: true}); err != nil {
@@ -1291,25 +1284,12 @@ func (m *migrator) atRule(s *ast.AtRule, mc *mctx) error {
 		}
 		if len(ec.parents) > 0 {
 			child.rule = scratchRule(ec.parents)
+			parent := m.ev.ext.nodeOf(ec)
+			m.ev.ext.track(child.rule, ec.parents, nil, parent, parent != nil)
 		}
 		chain := append(slices.Clone(mc.chain), node.head)
 		return m.walk(s.Body, &mctx{ec: child, node: node, chain: chain, inRule: mc.inRule})
 	}
-}
-
-// extend queues an @extend; see applyExtends.
-func (m *migrator) extend(s *ast.Extend, mc *mctx) error {
-	ec := mc.ec
-	if ec.rule == nil {
-		return fmt.Errorf("@extend %q must appear inside a selector", s.Target)
-	}
-	target, err := m.ev.interpolate(s.Target, ec.scope)
-	if err != nil {
-		return err
-	}
-	m.extends = append(m.extends, mExtend{target: target, extenders: slices.Clone(ec.parents),
-		file: ec.file, line: s.Line, col: s.Col})
-	return nil
 }
 
 // applyExtends resolves @extend the way CSS would have been written by
@@ -1317,40 +1297,52 @@ func (m *migrator) extend(s *ast.Extend, mc *mctx) error {
 // (`.message, .warning { … }`), and a $placeholder rule takes the
 // extenders as its whole list. That needs a target whose output selectors
 // are absolute; a target nested inside another rule is left for manual
-// work, noted.
-func (m *migrator) applyExtends() {
-	for _, ex := range m.extends {
-		ec := &execCtx{file: ex.file}
-		var targets []*mnode
-		for _, r := range m.rules {
-			if slices.Contains(r.abs, ex.target) && (r.placeholder || !strings.HasPrefix(ex.target, "$")) {
-				targets = append(targets, r)
-			}
+// work, noted. A rule nested in a target follows by itself, being nested in
+// the output too, and one that was hoisted gets the selectors it would have
+// had below the extenders.
+//
+// Unlike a compile, a target that matches no rule is a note, not an error:
+// the output is reviewed by hand anyway.
+func (m *migrator) applyExtends() error {
+	x := &m.ev.ext
+	note := func(r *extReq, msg string) (MigrateNote, bool) {
+		return m.note(&execCtx{file: r.file}, r.pos[0], r.pos[1], "extend", msg)
+	}
+	err := x.resolve(func(r *extReq) error {
+		note(r, fmt.Sprintf("@extend %s: no matching rule; dropped", r.target))
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err := x.writeRules(); err != nil {
+		return err
+	}
+
+	out := make(map[*extNode]*mnode, len(m.rules))
+	for _, n := range m.rules {
+		out[n.ext] = n
+		if n.rootLevel {
+			n.sels = visibleSelectors(n.ext.eff)
 		}
-		if len(targets) == 0 {
-			m.note(ec, ex.line, ex.col, "extend", fmt.Sprintf("@extend %s: no matching rule; dropped", ex.target))
-			continue
-		}
-		for _, t := range targets {
-			if !t.rootLevel {
-				n, first := m.note(ec, ex.line, ex.col, "extend",
-					fmt.Sprintf("@extend %s targets a nested rule; add %s to it by hand",
-						ex.target, joinSelectors(ex.extenders, true)))
+	}
+	for _, r := range x.reqs {
+		for _, target := range r.targets {
+			t := out[target]
+			switch {
+			case t == nil:
+			case !t.rootLevel:
+				n, first := note(r, fmt.Sprintf("@extend %s targets a nested rule; add %s to it by hand",
+					r.target, joinSelectors(r.node.sels, true)))
 				m.lead(t, n, first)
-				continue
-			}
-			for _, e := range ex.extenders {
-				if !slices.Contains(t.ext, e) {
-					t.ext = append(t.ext, e)
-				}
-			}
-			if hasRuleKids(t) {
-				n, first := m.note(ec, ex.line, ex.col, "extend",
-					fmt.Sprintf("@extend %s: rules nested under it now also match %s", ex.target, joinSelectors(ex.extenders, true)))
+			case hasRuleKids(t):
+				n, first := note(r, fmt.Sprintf("@extend %s: rules nested under it now also match %s",
+					r.target, joinSelectors(r.node.sels, true)))
 				m.lead(t, n, first)
 			}
 		}
 	}
+	return nil
 }
 
 // hasRuleKids reports whether a rule nests other rules.
@@ -1463,16 +1455,6 @@ func (m *migrator) varDef(v *value.Var) string {
 	return v.Inner.CSS(true)
 }
 
-// selectors returns a rule's output selector list: its own (none for a
-// placeholder) plus any @extend additions.
-func (n *mnode) selectors() []string {
-	var out []string
-	if !n.placeholder {
-		out = append(out, n.sels...)
-	}
-	return append(out, n.ext...)
-}
-
 // hasOutput reports whether a node renders anything; empty rules and
 // at-rules are dropped, as in compiled output.
 func (n *mnode) hasOutput() bool {
@@ -1486,7 +1468,8 @@ func (n *mnode) hasOutput() bool {
 	case mRaw:
 		return strings.TrimSpace(n.head) != ""
 	case mRule:
-		if len(n.selectors()) == 0 {
+		// A placeholder nothing extends has no selectors left.
+		if len(n.sels) == 0 {
 			return false
 		}
 	}
@@ -1544,7 +1527,7 @@ func (m *migrator) renderKids(kids []*mnode, depth int) string {
 		case mRule, mAt:
 			head := k.head
 			if k.kind == mRule {
-				head = joinSelectors(k.selectors(), true)
+				head = joinSelectors(k.sels, true)
 			}
 			b.WriteString(ind + head + " {\n")
 			b.WriteString(m.renderKids(k.kids, depth+1))

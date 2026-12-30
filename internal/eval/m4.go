@@ -157,36 +157,6 @@ func wholeInterp(name string) (string, bool) {
 	return "", false
 }
 
-// allPlaceholders reports whether every selector is a `$placeholder` (and there is
-// at least one), so the rule should be suppressed unless extended.
-func allPlaceholders(sels []string) bool {
-	if len(sels) == 0 {
-		return false
-	}
-	for _, s := range sels {
-		if !strings.HasPrefix(s, "$") {
-			return false
-		}
-	}
-	return true
-}
-
-// evalExtend records an @extend request: the current rule's selectors are queued
-// to be grafted onto every rule matching the (interpolated) target.
-func (ev *evaluator) evalExtend(s *ast.Extend, ctx *execCtx) error {
-	if ctx.rule == nil {
-		return fmt.Errorf("@extend %q must appear inside a selector", s.Target)
-	}
-	target, err := ev.interpolate(s.Target, ctx.scope)
-	if err != nil {
-		return err
-	}
-	extenders := make([]string, len(ctx.parents))
-	copy(extenders, ctx.parents)
-	ev.extends = append(ev.extends, extendReq{extenders: extenders, target: target})
-	return nil
-}
-
 // evalImport handles `@import` and `@require`. A literal import is emitted
 // verbatim; otherwise the referenced .styl file(s) are resolved, parsed, and
 // executed inline in the current scope (so their variables and mixins are

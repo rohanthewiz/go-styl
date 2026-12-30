@@ -65,14 +65,8 @@ difftest/upstream/cases/css.selector.interpolation.styl go-error 48:12: expected
 difftest/upstream/cases/css.whitespace.styl go-error 35:1: undefined mixin "body{padding: 5px;}"
 difftest/upstream/cases/eol-escape.styl go-error 3:8: unexpected character "\\"
 difftest/upstream/cases/escape.styl go-error 3:3: unexpected character "\\"
-difftest/upstream/cases/extend.block-level.styl diff
-difftest/upstream/cases/extend.cascade.styl diff
-difftest/upstream/cases/extend.complex.styl diff
 difftest/upstream/cases/extend.in-mixin.styl go-error 11:3: unexpected character "$"
 difftest/upstream/cases/extend.multiple-selectors.styl go-error 35:1: unexpected character "$"
-difftest/upstream/cases/extend.styl diff
-difftest/upstream/cases/extend.with.optional.styl diff
-difftest/upstream/cases/extend.with.parent.reference.styl diff
 difftest/upstream/cases/extend.with.placeholders.styl go-error 105:3: unexpected character "$"
 difftest/upstream/cases/fontface.styl diff
 difftest/upstream/cases/for.function.styl go-error 5:5: unexpected "=" in expression
@@ -180,16 +174,13 @@ difftest/upstream/cases/regression.432.styl diff
 difftest/upstream/cases/regression.440.styl go-error 5:16: expected a property declaration, got ": raz"
 difftest/upstream/cases/regression.472.styl diff
 difftest/upstream/cases/regression.480.styl go-error 10:3: cannot apply "*" to list and unit
-difftest/upstream/cases/regression.498.styl diff
-difftest/upstream/cases/regression.499.styl diff
 difftest/upstream/cases/regression.503.styl diff
 difftest/upstream/cases/regression.504.styl diff
-difftest/upstream/cases/regression.819.styl diff
 difftest/upstream/cases/regression.839.styl go-error 4:5: unexpected end of expression
 difftest/upstream/cases/require.glob.styl diff
 difftest/upstream/cases/require.literal.styl diff
 difftest/upstream/cases/selector.interpolation.styl go-error 1:15: expected a property declaration, got ":last-child"
-difftest/upstream/cases/selector.reference.styl diff
+difftest/upstream/cases/selector.reference.styl go-error 36:3: cannot @extend "$fshhh": no rule has that selector (add !optional if it may be missing)
 difftest/upstream/cases/selectors.complex.styl go-error 2:3: unexpected character "."
 difftest/upstream/cases/selectors.nested.styl go-error 42:3: unexpected character "."
 difftest/upstream/cases/selectors.pseudo.elements.styl diff

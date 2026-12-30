@@ -138,11 +138,18 @@ type ExprStmt struct {
 }
 
 // Extend records an `@extend` (or `@extends`) request: the current rule's
-// selectors should be grafted onto every rule matching Target. Target is a raw
-// selector string, e.g. ".message" or a "$placeholder" name.
+// selectors should be grafted onto every rule matching one of Targets.
 type Extend struct {
-	Target    string
-	Line, Col int // 1-based source position
+	Targets   []ExtendTarget // at least one
+	Line, Col int            // 1-based source position
+}
+
+// ExtendTarget is one item of an @extend's list. Selector is a raw selector
+// string, e.g. ".message" or a "$placeholder" name. Optional (`!optional`)
+// means it is fine for no rule to match.
+type ExtendTarget struct {
+	Selector string
+	Optional bool
 }
 
 // Import brings in another stylesheet. When Literal is true the import is left as

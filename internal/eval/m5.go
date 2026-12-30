@@ -134,6 +134,8 @@ func (ev *evaluator) evalAtNested(header string, body []ast.Stmt, ctx *execCtx, 
 		rule := &css.Rule{Selector: joinSelectors(ctx.parents, ev.opts.Pretty), Selectors: ctx.parents, Pos: pos}
 		*child.sink = append(*child.sink, rule)
 		ev.rules = append(ev.rules, rule)
+		parent := ev.ext.nodeOf(ctx)
+		ev.ext.track(rule, ctx.parents, nil, parent, parent != nil)
 		child.rule = rule
 	}
 	return ev.execBlock(body, child)

@@ -57,7 +57,10 @@ Under active development -- consider this Alpha. The compiler currently supports
 - String operators: concatenation (`"a" + b`) and sprintf (`"calc(100% - %s)" % x`)
 - Unknown functions pass through as literal CSS (`translateX(10px)`, `url(...)`)
 - **Interpolation** (`{expr}`) in selectors, property names, strings, and identifiers
-- **`@extend`** (and `@extends`) plus **`$placeholder`** selectors
+- **`@extend`** (and `@extends`) plus **`$placeholder`** selectors: several
+  targets (`@extend .a, .b`), chains, and rules nested in the target
+  (`@extend form` reaches `form button`). A target no rule has is an error
+  unless it is marked `!optional`
 - **`@import`** and **`@require`** (import once), with glob paths
   (`@require 'partials/*'`): `.styl` files are inlined (sharing
   variables/mixins); `.css` and `url(...)` imports pass through verbatim
@@ -963,6 +966,9 @@ CSS, go-styl chooses differently on purpose:
 - **A `;` inside parentheses is kept** in both syntaxes
   (`url(data:image/png;base64,…)`); Stylus fails to parse an unquoted data
   URI.
+- **`@extend` can come before its target.** It extends the rules above it, as
+  in Stylus. When there is none above but one below, go-styl extends that one;
+  Stylus reports an error.
 - **`@extend .x;`** accepts a trailing `;`; Stylus reads it as part of the
   selector and fails to extend.
 - **Numbers are always rounded to 15 decimals** when printed. Stylus skips

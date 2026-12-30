@@ -1,0 +1,39 @@
+// What an @extend reaches: chains, target lists, nested rules, placeholders.
+.base
+  color red
+  &:hover
+    color blue
+  em
+    top 0
+  @media print
+    color black
+
+.one
+  @extend .base
+  width 1px
+
+.two
+  @extend .one
+
+form
+  padding 1px
+  button, .btn
+    margin 0
+
+.contact
+  @extend form, .one
+
+$ph
+  bottom 1px
+  .deep
+    right 1px
+
+$unused
+  em
+    right 9px
+
+.uses
+  @extend $ph !optional, .missing !optional
+
+.base
+  color green

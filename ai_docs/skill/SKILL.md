@@ -351,6 +351,16 @@ for n in 1..3            // ranges: 1..3 inclusive, 0...3 excludes the bound
     width unit(n * 10, '%')
 ```
 
+`if`, `unless` and `for` can also follow a one-line statement (a declaration,
+assignment, call, `return`, `@import`, `@extend`). The last one is outermost:
+
+```stylus
+.a
+  color red if dark
+  margin 0 unless compact
+  m(n) if n > 1 for n in 1..3
+```
+
 ---
 
 ## 8. Functions and mixins
@@ -395,6 +405,9 @@ stack(props...)                    // rest param collects remaining args as a li
 ```
 
 Parameters support defaults (`h = w`) and a single trailing rest param (`props...`).
+Every body also has `arguments`: all values passed, plus the defaults that filled
+in. Both print with spaces after `m(1px, 2px)`, and with commas after
+`m 1px, 2px` or when every argument has several parts (`stack(color 0.2s, …)`).
 Inside a mixin's body its own name is a plain property, so the classic
 vendor-prefix pattern (`border-radius(n)` emitting `border-radius n`) works.
 
@@ -477,7 +490,14 @@ $card                 // never emitted on its own
   @extend .message    // -> ".message, .warning { padding: 12px }"
 .error
   @extends .message   // @extends is an accepted alias
+.fatal
+  @extend .error, .icon !optional   // several targets; !optional may be missing
 ```
+
+Chains work (`.fatal` gets `.message`'s rules through `.error`), and rules nested
+in the target follow (`@extend form` also extends `form button`). It reaches the
+rules above the `@extend`, or the ones below if there are none above. A target no
+rule has is an error unless marked `!optional`.
 
 ---
 
