@@ -969,7 +969,7 @@ gutter = 24px
 
   &:hover { background: #eee; }
 }`),
-`<p>Variables, mixins, loops, <code>@media</code> — all identical. The syntax is detected <em>per file</em>: a sheet is either indentation-style or brace-style, so pick one per file (an <code>@import</code>-ed partial can use the other style).</p>
+`<p>Variables, mixins, loops, <code>@media</code> — all identical. One file can even mix the two: inside braces the braces give the structure, outside them the indentation does. A sheet reads best in one style, though, and an <code>@import</code>-ed partial can use the other.</p>
 <p>One brace-syntax limitation to know (from the go-styl README): a stand-alone <code>{expr}</code> interpolation in <em>value</em> position is not supported — write the bare variable instead (<code>width x</code>, not <code>width {x}</code>). Selector and property-name interpolation work fine.</p>
 <div class="tip">Migrating a plain <code>.css</code> file? Rename it <code>.styl</code>, and it compiles as-is — then start deleting braces at your leisure.</div>`,
   ],

@@ -38,11 +38,6 @@ Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
 
-- **N-067** · raised `2026-1230-0223-go-styl-word-operators` · value low
-  README corrections. "Two limits apply" under `styl migrate` says comments
-  are dropped and imports always merge into one file; N-043 and N-044 fixed
-  both. "Limitations" lists none of N-053 to N-065.
-
 - **N-068** · raised `2026-1230-0223-go-styl-word-operators` · value low
   CLI: read a sheet from stdin, an include-path flag, `-version`, several
   input files. `cmd/styl` has 1.4% test coverage.
@@ -104,6 +99,14 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-067** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1523-go-styl-n067-n068-n069-readme-cli-release`
+  README checked against the code. The migrate section describes comments,
+  `-split` and the one `@extend` case left for hand editing. Limitations opens
+  with what is not supported, since N-053 to N-065 are done: `use()` and the
+  JavaScript-only settings, `cache()`, `p()`, `trace()`, `vendors`, and missing
+  arguments. The extensions list and roadmap are current. The skill doc and the
+  tutorial no longer say a file can't mix the two syntaxes.
 
 - **N-071** · raised `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix` · closed 2026-12-30, `2026-1230-1513-go-styl-n064-n065-comments-builtins`
   `mixin`, `called-from` and `current-property` (`internal/eval/introspect.go`),

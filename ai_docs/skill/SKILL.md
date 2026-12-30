@@ -193,8 +193,8 @@ returns `{css, map?, ms}` or `{error, file, line, col, msg, ms}`;
 
 go-styl accepts **both** the indentation syntax and the CSS-like brace/semicolon
 syntax, and auto-detects which is in use (brace mode is triggered by a real
-`{ … }` block — interpolation braces alone do not trigger it). Pick one per file;
-mixing the two in a single file is not supported.
+`{ … }` block — interpolation braces alone do not trigger it). A file may mix them:
+inside braces the braces give the structure, outside them the indentation.
 
 ```stylus
 // indentation
@@ -650,7 +650,10 @@ Inside `url(...)` and `calc(...)` bare variables are **not** evaluated — use
 - Brace syntax: a stand-alone `{expr}` value isn't supported — use the bare
   variable.
 - `MergeDuplicates` is non-standard extra compression (off by default).
-- One syntax per file — don't mix indentation and braces in the same source.
+- Both syntaxes may be mixed in one file: inside braces the braces give the
+  structure, outside them the indentation. One style per file reads better.
+- Not supported: `use()` and the JavaScript-API settings (`include css`, `prefix`,
+  `hoist atrules`), `cache()`, `p()`, `trace()`, `vendors`.
 - `/* … */` comments are kept in pretty output, `/*! … */` in compressed output
   too; `//` comments are never written.
 - Compressed output strips the final `;`, leading zeros (`0.5 → .5`), and uses

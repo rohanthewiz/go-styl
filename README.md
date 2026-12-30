@@ -588,8 +588,19 @@ the inline comments (the notes are still returned). `NoVars` inlines every
 variable. `Options` supplies import resolution and `Globals`, which inline
 as fixed inputs.
 
-Two limits apply. Stylus comments are not carried over, because the parser
-drops them. Imports are inlined into one output file.
+The source's comments are carried over, `//` ones as `/* … */`
+(`-no-comments` / `NoComments` drops them).
+
+`-split -o <dir>` (`MigrateOptions.Split`) migrates file for file instead of
+inlining imports: each `.styl` file imported at the top level becomes a CSS file
+of its own, and its `@import` an `@import "x.css"`. Files that only hold
+variables and mixins disappear, and the `:root` properties go to `tokens.css`
+(`-tokens` / `TokensFile` renames it). An import inside a rule, and a second
+import of the same file, are still inlined, with a note.
+
+One thing is left to you: when an `@extend` targets a rule nested in another
+one, the selector can't be added where the rule is written. A note says which
+selector to add.
 
 Every example and fixture sheet is checked in `TestMigrateRoundTrip`. The
 migrated CSS, with nesting, `var()` and `calc()` resolved, must declare
@@ -893,6 +904,19 @@ to GitHub Pages on push.
 
 ## Limitations
 
+Not supported:
+
+- `use()`, which loads a JavaScript plugin (it is an error that points at
+  `Options.Globals`), and what Stylus only offers through its JavaScript API:
+  inlining `.css` imports (`include css`), `prefix`, `hoist atrules`, a custom
+  `url()` resolver.
+- The `cache()` mixin, `p()`, `trace()` and the `vendors` list, and with it the
+  vendor-prefixed copies Stylus makes of every `@keyframes`.
+- A missing required argument is null rather than an error.
+- The upstream test suite passes to about two thirds; the rest is mostly rare
+  combinations of syntax, listed in
+  [`difftest/upstream_known_diffs.txt`](difftest/upstream_known_diffs.txt).
+
 Things to be aware of:
 
 - Source maps map selectors, declarations, at-rules and each declaration's
@@ -904,7 +928,8 @@ Things to be aware of:
   (`url(base + "x.png")` → `url("/img/x.png")`) and otherwise passes through
   verbatim. (`@media` query values *are* evaluated: `@media (min-width: bp * 2)`.)
 - In brace syntax, a stand-alone `{expr}` in value position is not supported —
-  use the bare variable (`width x`, not `width {x}`).
+  use the bare variable (`width x`, not `width {x}`). A block that is one bare
+  call needs a space before its brace: `.a {clearfix()}`.
 - The `MergeDuplicates` pass is a non-standard extra-compression option (off by
   default); standard Stylus does not fold identical rule bodies.
 - Function/mixin call depth is capped at 256 and a rule's combined selector
@@ -943,7 +968,7 @@ go test -v ./difftest           # prints both compatibility scores
 
 go-styl accepts a few things reference Stylus does not. Each is syntax
 Stylus rejects or leaves literal, so it can't change a sheet that works in
-Stylus, with two unlikely exceptions noted below. They are kept on
+Stylus, with one unlikely exception noted below. They are kept on
 purpose: they make common tasks one-liners, and several workarounds in
 this README rely on them.
 
@@ -956,6 +981,9 @@ this README rely on them.
   text literal, so `"{nope}"`, `"{1 + 2}"` and the escaped `"\{major}"`
   stay literal in go-styl too; only a string that literally means
   `{major}` while `major` is a variable differs (escape it as `\{major}`).
+- **More places for the same syntax**: `+=` on object keys (`o.n += 1`),
+  `x not in list`, postfix conditions after `@extend`, `@width * 2` as a
+  function's result.
 - **Single-line functions** `double(x) = x * 2`. Stylus doesn't read this
   as a definition and leaves `double(15px)` in the output.
 - **`Options.Globals` / `Options.CustomProperties`** (runtime theming),
@@ -1103,7 +1131,10 @@ Packages live under `internal/`: `token`, `lexer`, `ast`, `parser`, `value`, `ev
   hover with computed values, go-to-definition, references and rename across imports,
   signature help, lint, symbols, color swatches
 - [x] Value-level source mapping: each declaration value maps to its expression
-- [ ] Future: deeper compress parity, more built-ins
+- [x] Stylus language coverage, measured against the upstream test suite: postfix
+  conditions, ternary, property lookup, `$name`, named arguments, function and
+  block values, selector references, comments, `@extend` chains, joined `@media`
+- [ ] Future: the rest of the upstream suite
 
 ## License
 
