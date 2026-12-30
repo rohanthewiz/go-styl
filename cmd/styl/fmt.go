@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -15,74 +14,63 @@ import (
 // file, or with -w rewrites changed files in place, and with -l lists the
 // files whose formatting differs. The exit status is 1 if any file failed
 // to parse or format.
-func runFmt(args []string) {
-	fs := flag.NewFlagSet("fmt", flag.ExitOnError)
+func runFmt(args []string, std stdio) int {
+	fs := newFlags("styl fmt", "styl fmt [-w] [-l] [file.styl ...]", std)
 	write := fs.Bool("w", false, "write the result back to each file instead of stdout")
 	list := fs.Bool("l", false, "list files whose formatting differs")
-	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: styl fmt [-w] [-l] [file.styl ...]")
-		fs.PrintDefaults()
+	if status, ok := parseFlags(fs, args); !ok {
+		return status
 	}
-	fs.Parse(args)
 
 	if fs.NArg() == 0 {
 		if *write {
-			fmt.Fprintln(os.Stderr, "error: -w needs file arguments")
-			os.Exit(2)
+			return std.usageError("-w needs file arguments")
 		}
-		src, err := io.ReadAll(os.Stdin)
+		src, err := io.ReadAll(std.in)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
-			os.Exit(1)
+			return std.fail("%v", err)
 		}
 		out, err := styl.Format(string(src))
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "error: <stdin>:", err)
-			os.Exit(1)
+			return std.fail("<stdin>: %v", err)
 		}
-		if *list {
-			if out != string(src) {
-				fmt.Println("<stdin>")
-			}
-			return
+		switch {
+		case !*list:
+			io.WriteString(std.out, out)
+		case out != string(src):
+			fmt.Fprintln(std.out, "<stdin>")
 		}
-		fmt.Print(out)
-		return
+		return 0
 	}
 
-	failed := false
+	status := 0
 	for _, path := range fs.Args() {
 		src, err := os.ReadFile(path)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "error:", err)
-			failed = true
+			status = std.fail("%v", err)
 			continue
 		}
 		out, err := styl.Format(string(src))
 		if err != nil {
 			// Parse errors from Format carry "<input>:line:col"; name the file.
-			fmt.Fprintf(os.Stderr, "error: %s: %v\n", path, err)
-			failed = true
+			status = std.fail("%s: %v", path, err)
 			continue
 		}
 		changed := !bytes.Equal(src, []byte(out))
 		if *list && changed {
-			fmt.Println(path)
+			fmt.Fprintln(std.out, path)
 		}
 		if *write {
 			if changed {
 				if err := os.WriteFile(path, []byte(out), 0o644); err != nil {
-					fmt.Fprintln(os.Stderr, "error:", err)
-					failed = true
+					status = std.fail("%v", err)
 				}
 			}
 			continue
 		}
 		if !*list {
-			fmt.Print(out)
+			io.WriteString(std.out, out)
 		}
 	}
-	if failed {
-		os.Exit(1)
-	}
+	return status
 }

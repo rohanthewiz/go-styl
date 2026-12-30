@@ -817,11 +817,21 @@ go run ./cmd/styl -o out.css input.styl # write to a file
 go run ./cmd/styl -o out.css -sourcemap input.styl  # also writes out.css.map
 go run ./cmd/styl -D primary=#0af -D 'pad=2 * 8px' input.styl  # define globals
 go run ./cmd/styl -cssvar primary -cssvar pad input.styl       # expose as --vars
+go run ./cmd/styl -I vendor -I shared input.styl               # more @import directories
+go run ./cmd/styl -o build/css a.styl b.styl                   # build/css/a.css and b.css
+cat input.styl | go run ./cmd/styl -compress                   # from stdin (or -)
+go run ./cmd/styl -version
 go run ./cmd/styl gen -pkg css -o css_gen.go input.styl        # Go constants file
 go run ./cmd/styl gen -scoped -css out.css input.styl          # scoped component: hashed names + CSS
 go run ./cmd/styl migrate -o out.css input.styl                # Stylus → modern nested CSS
 go run ./cmd/styl fmt -w input.styl                            # format in place
 ```
+
+With several inputs, `-o` names a directory, and so does a path that ends in `/`
+or is one already; without `-o` the CSS goes to stdout in order. A sheet that
+fails doesn't stop the others, and the exit status is 1. Imports of a sheet read
+from stdin resolve against the current directory. `-I` works for `gen` and
+`migrate` too, and `migrate -` reads stdin.
 
 `-o` (and `gen -css`) create any missing output directories.
 `-sourcemap` requires `-o`; it writes `<out>.map` next to the CSS and appends a
@@ -830,14 +840,15 @@ go run ./cmd/styl fmt -w input.styl                            # format in place
 [Runtime theming](#runtime-theming)). The `gen` subcommand emits typed
 class/ID/keyframes/variable constants instead of CSS (see
 [Typed class names](#typed-class-names-styl-gen)); it takes `-o`, `-pkg`
-(default `css`), and `-D`. `-scoped` compiles the sheet as a scoped
+(default `css`), `-I` and `-D`. `-scoped` compiles the sheet as a scoped
 component, so class and keyframes constants hold the hashed names, and
 `-css <file>` also writes the scoped CSS (see
 [Scoped component styles](#scoped-component-styles-stylcomponent)).
 `migrate` converts the sheet to modern nested CSS for leaving Stylus (see
 [Migrating off Stylus](#migrating-off-stylus-styl-migrate)). It takes `-o`,
 `-no-notes` (omit the inline review comments), `-no-vars` (inline all
-variables), `-q` (don't list the notes on stderr) and `-D`. `fmt` formats
+variables), `-no-comments`, `-split` and `-tokens`, `-q` (don't list the notes on
+stderr), `-I` and `-D`. `fmt` formats
 source (see [Formatting](#formatting-styl-fmt)). It takes `-w` (rewrite
 files in place) and `-l` (list unformatted files).
 

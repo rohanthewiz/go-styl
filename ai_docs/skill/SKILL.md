@@ -111,6 +111,8 @@ go run ./cmd/styl -merge input.styl       # merge duplicate rule bodies
 go run ./cmd/styl -o out.css input.styl   # write to a file
 go run ./cmd/styl -o out.css -sourcemap input.styl  # also writes out.css.map
 go run ./cmd/styl -D primary=#0af -cssvar primary input.styl  # theming (repeatable)
+go run ./cmd/styl -I vendor -o build/css a.styl b.styl        # import dirs; several inputs
+cat input.styl | go run ./cmd/styl -compress                  # stdin (or -)
 go run ./cmd/styl gen -pkg css -o css_gen.go input.styl       # typed Go constants
 go run ./cmd/styl gen -scoped -css out.css input.styl         # scoped component
 go run ./cmd/styl migrate -o out.css input.styl               # Stylus → modern nested CSS
@@ -121,7 +123,7 @@ go run ./cmd/styl fmt -w input.styl                           # format in place 
 `/*# sourceMappingURL=… */` comment to the CSS. `-D name=value` defines a
 global (value is a Stylus expression); `-cssvar name` exposes a variable as a
 CSS custom property. `styl gen` emits a Go constants file instead of CSS
-(flags: `-o`, `-pkg` default `css`, `-D`) — wire it with
+(flags: `-o`, `-pkg` default `css`, `-I`, `-D`) — wire it with
 `//go:generate go run github.com/rohanthewiz/go-styl/cmd/styl gen -pkg css -o css_gen.go app.styl`.
 
 `styl migrate` (library: `styl.Migrate`/`MigrateFile` →

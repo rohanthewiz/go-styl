@@ -38,10 +38,6 @@ Stylus 0.64 (`TestUpstreamSuite` in `difftest/`, N-066): 132 of 339 applicable
 cases matched after N-052. "Silent" means the sheet compiles without an error
 to different CSS. Every example below was checked against the reference.
 
-- **N-068** · raised `2026-1230-0223-go-styl-word-operators` · value low
-  CLI: read a sheet from stdin, an include-path flag, `-version`, several
-  input files. `cmd/styl` has 1.4% test coverage.
-
 - **N-069** · raised `2026-1230-0223-go-styl-word-operators` · value low
   Release and CI. `v0.2.0` is about 60 commits behind `main`; tag a new version.
   CI runs neither `staticcheck` nor `go test -race`; both are clean today.
@@ -99,6 +95,16 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-068** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1523-go-styl-n067-n068-n069-readme-cli-release`
+  `styl` reads stdin (`-`, or anything piped in), takes `-I <dir>` (also in `gen`
+  and `migrate`) and `-version`, and compiles several inputs: into the directory
+  `-o` names, or to stdout in order. A sheet that fails is reported, the rest
+  still compile, and the exit status is 1. Two inputs that would write the same
+  file are an error.
+  - Each command is a function of its arguments and streams that returns the exit
+    status (`run` in `cmd/styl/main.go`), so the tests run them in-process.
+    Coverage of `cmd/styl`: 1.4% → 89.6%.
 
 - **N-067** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1523-go-styl-n067-n068-n069-readme-cli-release`
   README checked against the code. The migrate section describes comments,
