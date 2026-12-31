@@ -50,10 +50,22 @@ type Str struct {
 // Ref is set when the word stands for code: the name of a mixin or function,
 // or a block. It belongs to the evaluator, and Kind is the type name it gives
 // the value. Everything else treats such a word like any other.
+//
+// Call is set when Name is the text of a CSS call that refers to exposed
+// variables, such as foo(var(--x)).
 type Ident struct {
 	Name string
 	Ref  any
 	Kind string
+	Call *CSSCall
+}
+
+// CSSCall is what the text of a CSS call was made from. A list still has its Var
+// items when it is printed, but a call is text from the start, and this allows
+// writing it again with other arguments: foo(var(--x)) as foo(1px).
+type CSSCall struct {
+	Args  []Value
+	Write func(args []Value) *Ident
 }
 
 // Absent is the Ref of a word for a block that wasn't passed. It is false as a

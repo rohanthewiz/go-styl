@@ -76,7 +76,7 @@ type evaluator struct {
 	importers   []string              // directories of the files whose @imports are running, outermost first
 	customProps map[string]bool       // variable names exposed as CSS custom properties
 	rootScope   *Scope                // the stylesheet's root scope (custom props bind here)
-	inlined     string                // the custom property that a math function must not refer to (see mathText)
+	inlined     string                // the custom property being assigned, or allProps: written out by value (see customprops.go)
 	// cur is the context of the statement executing now. Expression
 	// evaluation only carries a scope, so the built-ins that read or change
 	// where they are called from — selector(), current-media(),
@@ -481,7 +481,7 @@ func (ev *evaluator) evalAssignment(a *ast.Assignment, scope *Scope) error {
 	}
 	prev := ev.inlined
 	if scope == ev.rootScope && ev.customProps[a.Name] {
-		// `pad = max(pad, 4vw)`: --pad can't refer to itself.
+		// `pad = pad 4vw`: --pad can't refer to itself (see customprops.go).
 		ev.inlined = propName(a.Name)
 	}
 	v, err := ev.evalExpr(a.Value, scope)
@@ -945,6 +945,9 @@ func (ev *evaluator) evalExpr(e ast.Expr, scope *Scope) (value.Value, error) {
 		}
 		// Variable reference inlines its value; otherwise it's a bare keyword.
 		if v, ok := scope.Get(x.Name); ok {
+			if w, ok := v.(*value.Var); ok && w.Name == ev.inlined {
+				return w.Inner, nil // the old value, in the variable's own new one
+			}
 			return v, nil
 		}
 		return ev.evalWord(x.Name, scope), nil
@@ -1461,18 +1464,24 @@ func (ev *evaluator) literalCall(c *ast.Call, args callArgs) (value.Value, error
 	if ev.opts.Pretty {
 		sep, colon = ", ", ": "
 	}
-	parts := make([]string, len(c.Args))
+	vals, labels := make([]value.Value, len(c.Args)), make([]string, len(c.Args))
 	pos, named := 0, 0
 	for i := range c.Args {
 		if c.Names != nil && c.Names[i] != "" {
-			parts[i] = c.Names[i] + colon + args.named[named].val.CSS(ev.opts.Pretty)
+			vals[i], labels[i] = args.named[named].val, c.Names[i]+colon
 			named++
 			continue
 		}
-		parts[i] = args.items[pos].CSS(ev.opts.Pretty)
+		vals[i] = args.items[pos]
 		pos++
 	}
-	return &value.Ident{Name: c.Name + "(" + strings.Join(parts, sep) + ")"}, nil
+	return cssCall(vals, func(vals []value.Value) string {
+		parts := make([]string, len(vals))
+		for i, v := range vals {
+			parts[i] = labels[i] + v.CSS(ev.opts.Pretty)
+		}
+		return c.Name + "(" + strings.Join(parts, sep) + ")"
+	}), nil
 }
 
 // spreadLists replaces each list among args with its items, so that

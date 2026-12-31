@@ -7,6 +7,20 @@ import (
 	"github.com/rohanthewiz/go-styl/internal/value"
 )
 
+// Options.CustomProperties: root variables exposed as CSS custom properties.
+//
+// A custom property that refers to itself, directly or through others, is
+// invalid, and so is every declaration that reads it. A sheet can assign a
+// variable from itself, though, because each reference means the value at that
+// point. Two places write such a value out:
+//
+//	l = l 2px       when l is evaluated (evaluator.inlined)
+//
+//	t = l 2px       at the end (settleProps), because t was made before it
+//	l = t           was known that l would be assigned from it
+//
+// Every other reference stays live.
+
 // wrapVar wraps a value bound to a CustomProperties-listed name in the root
 // scope, so direct references render var(--name). Bindings in nested scopes
 // (rule-local variables, function parameters) stay concrete — only root-level
@@ -32,14 +46,10 @@ func (ev *evaluator) customPropsRule() *css.Rule {
 		Selectors: []string{":root"},
 		Pos:       css.Pos{Line: 1, Col: 1},
 	}
-	for _, name := range ev.opts.CustomProperties {
-		v, ok := ev.rootScope.Get(name)
-		if !ok {
-			continue
-		}
+	for _, w := range ev.settleProps() {
 		rule.Statements = append(rule.Statements, &css.Statement{
-			Property: "--" + propName(name),
-			Value:    value.Deref(v).CSS(ev.opts.Pretty),
+			Property: "--" + w.Name,
+			Value:    w.Inner.CSS(ev.opts.Pretty),
 			Pos:      css.Pos{Line: 1, Col: 1},
 		})
 	}
@@ -47,4 +57,138 @@ func (ev *evaluator) customPropsRule() *css.Rule {
 		return nil
 	}
 	return rule
+}
+
+// settleProps returns the final binding of each exposed variable, without
+// references that go around in a circle. It runs after the sheet.
+//
+// Every assignment makes a new Var, so a reference is stale when its Var isn't
+// the final one of that name. Some reference in each circle is stale: a value
+// only refers to Vars that were there before it, so final ones alone can't lead
+// back to where they started. Writing out the stale ones is therefore enough,
+// and it gives the value the variable had at that point:
+//
+//	l = 1px
+//	m = l 2px     --m: var(--l) 2px   ──►  --m: 1px 2px
+//	l = m 3px     --l: var(--m) 3px        --l: var(--m) 3px
+//
+// Written-out text can refer to other variables and close another circle, hence
+// the outer loop. It ends because a property is written out once: after that it
+// has no stale references left.
+func (ev *evaluator) settleProps() []*value.Var {
+	var props []*value.Var
+	final := map[string]*value.Var{}
+	for _, name := range ev.opts.CustomProperties {
+		v, ok := ev.rootScope.Get(name)
+		if !ok {
+			continue
+		}
+		w, ok := v.(*value.Var)
+		if !ok || w.Name != propName(name) {
+			// A loop variable of that name, which is bound without wrapVar.
+			w = &value.Var{Name: propName(name), Inner: value.Deref(v)}
+			ev.rootScope.Set(name, w)
+		}
+		props = append(props, w)
+		final[w.Name] = w
+	}
+
+	var writeOut func(w *value.Var) value.Value
+	writeOut = func(w *value.Var) value.Value {
+		if final[w.Name] == w {
+			return w
+		}
+		return ev.mapVars(w.Inner, writeOut)
+	}
+	settled := map[*value.Var]bool{}
+	for again := true; again; {
+		again = false
+		for _, w := range props {
+			if !settled[w] && refersToItself(w, final) {
+				// In place, so that what holds this Var sees it too.
+				w.Inner = ev.mapVars(w.Inner, writeOut)
+				settled[w], again = true, true
+			}
+		}
+	}
+	return props
+}
+
+// refersToItself reports whether following the references in w's value leads
+// back to its name. They are followed by name, as the browser does.
+func refersToItself(w *value.Var, final map[string]*value.Var) bool {
+	seen := map[string]bool{}
+	todo := varsIn(nil, w.Inner)
+	for len(todo) > 0 {
+		name := todo[len(todo)-1].Name
+		todo = todo[:len(todo)-1]
+		if name == w.Name {
+			return true
+		}
+		if next := final[name]; next != nil && !seen[name] {
+			seen[name] = true
+			todo = varsIn(todo, next.Inner)
+		}
+	}
+	return false
+}
+
+// cssCall makes the text of a CSS call. When the arguments refer to exposed
+// variables, it keeps them, so that mapVars can write the call again.
+func cssCall(args []value.Value, write func([]value.Value) string) *value.Ident {
+	id := &value.Ident{Name: write(args)}
+	if len(varsIn(nil, args...)) > 0 {
+		id.Call = &value.CSSCall{Args: args, Write: func(args []value.Value) *value.Ident { return cssCall(args, write) }}
+	}
+	return id
+}
+
+// varsIn appends the exposed variables that the text of vals refers to. It
+// doesn't look into an object, which is not a CSS value.
+func varsIn(out []*value.Var, vals ...value.Value) []*value.Var {
+	for _, v := range vals {
+		switch t := v.(type) {
+		case *value.Var:
+			out = append(out, t)
+		case *value.List:
+			out = varsIn(out, t.Items...)
+		case *value.SlashList:
+			out = varsIn(out, t.L, t.R)
+		case *value.Ident:
+			if t.Call != nil {
+				out = varsIn(out, t.Call.Args...)
+			}
+		case *cssOp:
+			out = varsIn(out, t.l, t.r)
+		}
+	}
+	return out
+}
+
+// mapVars returns v with f applied to each exposed variable that varsIn finds.
+// v itself doesn't change, as other variables can share it.
+func (ev *evaluator) mapVars(v value.Value, f func(*value.Var) value.Value) value.Value {
+	switch t := v.(type) {
+	case *value.Var:
+		return f(t)
+	case *value.List:
+		return &value.List{Items: ev.mapEach(t.Items, f), Comma: t.Comma}
+	case *value.SlashList:
+		return &value.SlashList{L: ev.mapVars(t.L, f), R: ev.mapVars(t.R, f)}
+	case *value.Ident:
+		if t.Call != nil {
+			return t.Call.Write(ev.mapEach(t.Call.Args, f))
+		}
+	case *cssOp:
+		return ev.mathOp(t.op, ev.mapVars(t.l, f), ev.mapVars(t.r, f))
+	}
+	return v
+}
+
+func (ev *evaluator) mapEach(vals []value.Value, f func(*value.Var) value.Value) []value.Value {
+	out := make([]value.Value, len(vals))
+	for i, v := range vals {
+		out[i] = ev.mapVars(v, f)
+	}
+	return out
 }

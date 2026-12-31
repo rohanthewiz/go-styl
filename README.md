@@ -265,6 +265,11 @@ CSS functions like `translateX(x)`) stay `var(--name)`. Mixin arguments keep
 the `var()` reference too, so `bordered(primary)` emits
 `border: 1px solid var(--primary)`.
 
+A token can be assigned again from itself, as in
+`shadow = shadow, 0 0 4px #000`. CSS doesn't allow a custom property that refers
+to itself, so the old value is written out there. The same goes for tokens that
+would refer to each other in a circle.
+
 Both options are available on the CLI (`-D name=value`, `-cssvar name`) and
 in the HTTP middleware (`stylserve.Options.Globals` / `.CustomProperties` —
 fixed per engine, so cached output stays valid; run one engine per theme for

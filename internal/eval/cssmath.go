@@ -34,7 +34,7 @@ import (
 //	                                   └───── no ───► the built-in
 
 // allProps is the value of evaluator.inlined that stands for every custom
-// property. It can't be the name of one.
+// property, set in queries and interpolation. It can't be the name of one.
 const allProps = "*"
 
 // isMathFunc reports whether name is a function handled here. A function of the
@@ -50,6 +50,10 @@ type cssOp struct {
 	text string
 	prec int    // calcPrec of its operator, to know when it needs parentheses
 	unit string // the first unit in it, see mathText
+
+	// What text was made from, for mapVars.
+	op   token.Kind
+	l, r value.Value
 }
 
 func (o *cssOp) TypeName() string { return "ident" }
@@ -143,6 +147,7 @@ func (ev *evaluator) mathOp(op token.Kind, l, r value.Value) *cssOp {
 		text: calcJoin(op, ev.mathText(l, zeroUnit), mathPrec(l), ev.mathText(r, zeroUnit), mathPrec(r)),
 		prec: calcPrec(op),
 		unit: unit,
+		op:   op, l: l, r: r,
 	}
 }
 
@@ -175,14 +180,7 @@ func firstUnit(vals ...value.Value) string {
 // declaration. So a 0 without a unit gets the given one (0 is the same amount in
 // any), and compressing doesn't shorten 0px to 0. Other numbers without a unit
 // stay as they are, since the unit would be a guess.
-//
-// An exposed variable (Options.CustomProperties) prints as var(--name), but not
-// where that is invalid: in a query, in a selector, or in its own value.
-// ev.inlined says which ones to write out there.
 func (ev *evaluator) mathText(v value.Value, unit string) string {
-	if w, ok := v.(*value.Var); ok && (ev.inlined == allProps || ev.inlined == w.Name) {
-		v = value.Deref(v)
-	}
 	if n, ok := v.(*value.Number); ok && (&value.Number{Num: n.Num}).CSS(true) == "0" {
 		if n.Unit != "" {
 			unit = n.Unit
@@ -192,18 +190,27 @@ func (ev *evaluator) mathText(v value.Value, unit string) string {
 	return v.CSS(ev.opts.Pretty)
 }
 
-// mathCall writes a call of a math function as CSS.
+// mathCall writes a call of a math function as CSS. An exposed variable
+// (Options.CustomProperties) prints as var(--name), but that is invalid in a
+// query and in a selector, so there its value is written out.
 func (ev *evaluator) mathCall(name string, args []value.Value) value.Value {
-	unit := firstUnit(args...)
-	parts := make([]string, len(args))
-	for i, a := range args {
-		parts[i] = ev.mathText(a, unit)
+	if ev.inlined == allProps {
+		var byValue func(w *value.Var) value.Value
+		byValue = func(w *value.Var) value.Value { return ev.mapVars(w.Inner, byValue) }
+		args = ev.mapEach(args, byValue)
 	}
 	sep := ","
 	if ev.opts.Pretty {
 		sep = ", "
 	}
-	return &value.Ident{Name: name + "(" + strings.Join(parts, sep) + ")"}
+	return cssCall(args, func(args []value.Value) string {
+		unit := firstUnit(args...)
+		parts := make([]string, len(args))
+		for i, a := range args {
+			parts[i] = ev.mathText(a, unit)
+		}
+		return name + "(" + strings.Join(parts, sep) + ")"
+	})
 }
 
 // keepMinMax decides whether a min() or max() has to stay in the CSS, and

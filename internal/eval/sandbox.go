@@ -202,7 +202,25 @@ func valueSize(v value.Value, limit int, seen map[*value.Hash]bool) int {
 	case *value.Str:
 		return len(x.Val) + 2
 	case *value.Ident:
-		return len(x.Name)
+		if x.Call == nil {
+			return len(x.Name)
+		}
+		// Its text can be written again with the variables' values (see
+		// mapVars), so those count, as they do for a Var in a list.
+		total := len(x.Name)
+		for _, a := range x.Call.Args {
+			if total > limit {
+				break
+			}
+			total += valueSize(a, limit-total, seen)
+		}
+		return total
+	case *cssOp:
+		n := valueSize(x.l, limit, seen)
+		if n > limit {
+			return n
+		}
+		return n + valueSize(x.r, limit-n, seen)
 	case *value.Var:
 		return valueSize(x.Inner, limit, seen)
 	case *value.SlashList:

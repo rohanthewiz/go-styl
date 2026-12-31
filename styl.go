@@ -64,7 +64,8 @@ type Options struct {
 	//
 	// Uses that must compute at compile time — arithmetic, comparisons,
 	// built-in function arguments, {interpolation}, and media queries — fall
-	// back to the variable's compile-time value. Names are emitted verbatim
+	// back to the variable's compile-time value. So does a reference that would
+	// make a property refer to itself, as in `l = l 2px`. Names are emitted verbatim
 	// after "--", so they should be valid CSS identifiers. A leading '$' is
 	// dropped: list "$brand" to expose $brand as --brand.
 	CustomProperties []string
