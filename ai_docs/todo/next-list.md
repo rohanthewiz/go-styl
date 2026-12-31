@@ -29,7 +29,7 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-083
+**Next ID:** N-086
 
 ## Open
 
@@ -45,19 +45,32 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   `:root` alone, `settleProps` could write out every stale reference instead of
   only those in a circle.
 
-- **N-081** · raised `2026-1231-0839-go-styl-n079-self-referring-properties` · value low
-  A built-in resolves an exposed variable that is an argument, but not one inside
-  a list or a CSS call: `min(l 2px)` and `sum(l 2px)` are errors ("must be a
-  number, got unit"), `join(', ', 1px (l 2px))` gives `'1px, var(--l) 2px'`, and
-  `'x' + foo(l)` gives `'xfoo(var(--l))'`. The README says built-ins use the
-  compile-time value. The catch: `push()` and the like should keep the items
-  live, so this can't be done for all of them alike.
-
 - **N-082** · raised `2026-1231-1154-go-styl-n077-quoted-interpolation` · value low
   A quoted attribute selector has no escape for a literal `{x}`:
   `[a='\{x}']` with `x = foo` gives `[a='\foo']`, while `content '\{x}'` stays
   as written. The same goes for at-rules, `calc()` and `url()`. Stylus prints
   the braces as written in all of them.
+
+- **N-083** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · value medium
+  Printing an object that contains itself overflows the stack, and Go can't recover
+  from that: `o = {}`, `o.self = o`, then `'x' + o` ends the whole process.
+  `Options.Sandbox` doesn't prevent it, so an untrusted theme can take its host
+  down. Do this one first. `Hash.CSS` in `internal/value/hash.go` needs a guard;
+  `valueSize` in `internal/eval/sandbox.go` already has one. Check the other walks
+  through an object too: `==`, `clone()` and a deep `merge()`.
+
+- **N-084** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · value low
+  `+cache(l)` with an exposed variable has `var(--l)` as its key, so after `l` is
+  assigned again it reuses the block made for the old value: a `width l * 2` stays
+  `2px` where it should be `4px`. The key needs the value as well as the reference.
+  The value alone isn't enough, because a block for `1px` and a live one for
+  `var(--l)` are not the same. `evalCache` in `internal/eval/context.go`.
+
+- **N-085** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · value low
+  An exposed variable inside an object isn't resolved: with `l = 1px`, `{a: l}`
+  and `{a: 1px}` are not equal, and `'x' + {a: l}` gives `'x{a: var(--l)}'`.
+  `concrete` leaves objects alone because they are shared by reference. Comes after
+  N-083, as an object can contain itself.
 
 ## Roadmap
 
@@ -90,6 +103,14 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-081** · raised `2026-1231-0839-go-styl-n079-self-referring-properties` · closed 2026-12-31, `2026-1231-1209-go-styl-n081-exposed-variables-inside-values`
+  What computes from a value uses the compile-time value of an exposed variable
+  inside a list or a CSS call as well: built-ins, operators, interpolation, queries,
+  `url()`, object keys and `Extract()`. Built-ins that only hand a value on, such as
+  `push()`, keep it live. Changed for existing sheets: `unquote(foo(l))` and
+  `s('%s', foo(l))` give the value, not `var(--l)`.
+  - `concrete` and `handsOn` in `internal/eval/customprops.go`; `concrete_test.go`.
 
 - **N-077** · raised `2026-1230-2348-go-styl-n076-lone-trailing-backslash` · closed 2026-12-31, `2026-1231-1154-go-styl-n077-quoted-interpolation`
   A value put between quotes in a selector is quoted again, so `[a='{s}']` with
