@@ -8,7 +8,8 @@ import (
 // Stylus accepts both the indentation syntax and a CSS-like brace/semicolon
 // syntax. The rest of the parser is indentation-based, so when a source uses
 // braces we normalize it into the equivalent indented form up front
-// (bracesToIndent) and feed that to the existing line-tree builder.
+// (bracesToIndent) and feed that to the existing line-tree builder. The
+// indentation itself is handed over as a number per line, not as blanks.
 //
 // Interpolation (`{expr}`) shares the brace character with block delimiters. They
 // are told apart structurally: an interpolation brace is glued (no space) to an
@@ -85,24 +86,37 @@ func usesBraces(src string) bool {
 // (where indentation is cosmetic) behaving exactly as before, e.g. a stray
 // indent after `}` does not nest the next rule inside the closed one.
 //
-// Source positions. Re-emitting a statement at its output depth rewrites its
-// indentation, and a one-line block (`.a { x: 1; y: 2 }`) spreads over several
-// output lines, so neither the output line's indentation nor (for a one-liner)
-// its line number says where the statement sits in the source. The second
-// result records that per output line: pos[k] is the 1-based source line and
-// column of the first character of the statement on output line k+1, and the
-// zero srcPos for a padding line. buildTree copies it onto each line, and it
-// is what statement and value positions (errors, source maps) report. The
-// statement text itself is copied verbatim (only comments are dropped), so an
-// offset into it is an offset from that column.
-func bracesToIndent(src string) (string, []srcPos) {
+// The output's lines. The text has no indentation. The second result has an
+// entry for each line of it, with the statement's depth and its position in the
+// source:
+//
+//	source                 text      depth  position
+//	.a { x: 1; y: 2 }      .a          0      1:1
+//	                       x: 1        1      1:6
+//	                       y: 2        1      1:12
+//
+// The depth is apart from the text because its blanks would be most of the text
+// where blocks nest deep: a megabyte of short statements in 250 blocks came to
+// 85 MB, and each step after this one copies the text (N-089).
+//
+// The position is there because a one-line block spreads over several output
+// lines, so an output line's number doesn't say where the statement sits in the
+// source. buildTree copies it onto each line, and it is what statement and value
+// positions (errors, source maps) report. The statement text itself is copied
+// verbatim (only comments are dropped), so an offset into it is an offset from
+// that column.
+//
+// A line that no statement begins on has the zero outLine: a padding line, or the
+// rest of a statement with a newline in it, inside the parentheses of an
+// interpolation or in a string that isn't closed on its line. The latter keeps the
+// indentation it has in the source.
+func bracesToIndent(src string) (string, []outLine) {
 	runes := []rune(src)
-	var pos []srcPos
+	var lines []outLine
 	var out strings.Builder
 	var lineBuf strings.Builder
 	srcLine := 1 // source line currently being scanned
 	bufLine := 1 // source line where the buffered statement began
-	outLine := 1 // line number the next output write lands on
 	hasContent := false
 
 	// braceDepths holds the output depth of the header of each open `{`,
@@ -188,20 +202,18 @@ func bracesToIndent(src string) (string, []srcPos) {
 			return
 		}
 		depth := depthOf(s)
-		for outLine < bufLine {
+		// lines grows with the text, so the statement lands on line
+		// len(lines)+1. Pad up to the line it has in the source.
+		for len(lines)+1 < bufLine {
 			out.WriteByte('\n')
-			outLine++
+			lines = append(lines, outLine{})
 		}
-		// outLine is the 1-based line this statement lands on; padding lines
-		// before it have no statement and keep the zero position.
-		for len(pos) < outLine-1 {
-			pos = append(pos, srcPos{})
-		}
-		pos = append(pos, srcPos{line: bufLine, col: bufCol})
-		out.WriteString(strings.Repeat("  ", depth))
+		lines = append(lines, outLine{srcPos: srcPos{line: bufLine, col: bufCol}, depth: depth})
 		out.WriteString(s)
 		out.WriteByte('\n')
-		outLine++
+		for range strings.Count(s, "\n") {
+			lines = append(lines, outLine{})
+		}
 		lastDepth, lastStmt = depth, s
 		lineFlushed = true
 		empty = false
@@ -267,8 +279,20 @@ func bracesToIndent(src string) (string, []srcPos) {
 		skip: func(n int) { srcLine += n },
 	})
 	flush()
-	return out.String(), pos
+	return out.String(), lines
 }
+
+// outLine describes a line of the text that bracesToIndent returns.
+type outLine struct {
+	srcPos     // of the statement that begins on the line, zero if none does
+	depth  int // how many blocks it is in
+}
+
+// indent returns the indentation width that stands for the line's depth. Two
+// columns a level is what a sheet usually has. It matters where a comment, which
+// has the indentation of the source, is compared to a line (see
+// commentAttacher.place).
+func (l outLine) indent() int { return 2 * l.depth }
 
 // scanHandlers receives structural events from scanStructural. Any handler may be
 // nil. block is only used by usesBraces to classify (and short-circuit on) a

@@ -131,11 +131,11 @@ func parseTree(src string, comments []srcComment) (*line, error) {
 	src = joinObjectLiterals(src)
 
 	// Brace/semicolon syntax is normalized into the indentation form first.
-	var pos []srcPos
+	var rewritten []outLine
 	if usesBraces(src) {
-		src, pos = bracesToIndent(src)
+		src, rewritten = bracesToIndent(src)
 	}
-	root, err := buildTree(src, comments, pos)
+	root, err := buildTree(src, comments, rewritten)
 	if err == nil {
 		markEmptyBodies(root, written)
 	}
@@ -208,11 +208,11 @@ func canHaveBody(text string) bool {
 
 // buildTree strips comments and assembles the indentation tree under a
 // synthetic root line (indent -1). comments, when given, are attached to
-// the tree's lines (see attachComments). pos, when given, is the source
-// position of each line of a brace-syntax rewrite (see bracesToIndent);
-// without it a line's position is its own line number and the character
-// column after its indentation.
-func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
+// the tree's lines (see commentAttacher). rewritten, when given, has the depth
+// and source position of each line of a brace-syntax rewrite, whose text has no
+// indentation (see bracesToIndent). Without it both come from the line itself:
+// its indentation, its number and the character column after the indentation.
+func buildTree(src string, comments []srcComment, rewritten []outLine) (*line, error) {
 	cleaned := stripComments(src)
 	att := newCommentAttacher(comments, cleaned)
 
@@ -253,12 +253,17 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 		if content == "" {
 			continue // blank or comment-only (see markEmptyBodies)
 		}
+		// Whether a statement of a rewrite begins here (see outLine).
+		moved := i < len(rewritten) && rewritten[i].line > 0
+		if moved {
+			indent = rewritten[i].indent()
+		}
 
 		if cont == nil && last != nil && startsContinued(content) {
 			cont = last
 		}
 		// (A line that has been continued is no open property any more.)
-		if cont != nil && !(joined == nil && isOpenProperty(cont.text) && len(pos) == 0 && indent <= cont.indent) {
+		if cont != nil && !(joined == nil && isOpenProperty(cont.text) && len(rewritten) == 0 && indent <= cont.indent) {
 			if joined == nil {
 				joined = []byte(cont.text)
 			}
@@ -275,8 +280,8 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 			// Indentation is ASCII blanks, so its byte length is its
 			// character count.
 			srcCol: len(raw) - len(strings.TrimLeft(raw, " \t")) + 1}
-		if i < len(pos) && pos[i].line > 0 {
-			ln.srcLine, ln.srcCol = pos[i].line, pos[i].col
+		if moved {
+			ln.srcLine, ln.srcCol = rewritten[i].line, rewritten[i].col
 		}
 		att.place(ln, stack)
 		last, cont = ln, nil
