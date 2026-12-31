@@ -25,3 +25,22 @@ func TestStringWithItsOwnQuote(t *testing.T) {
 		{"the text is unchanged", vars + "b = s + d\n.a\n  p length(b)\n  q unquote(b)\n  r s + 'x' == \"it'sx\"\n", `.a{p:12;q:it'ssay "hi";r:true}`},
 	})
 }
+
+// TestStringCutInsideAnEscape covers computed strings that end in half of an
+// escape (N-076). Printed as is, the last backslash would escape the closing
+// quote and the string would run on into the rest of the sheet, as in Stylus.
+func TestStringCutInsideAnEscape(t *testing.T) {
+	const vars = "s = substr('ab\\2022', 0, 3)\n"
+	runCompileCases(t, []compileCase{
+		{"substr and split", vars + ".a\n  p s\n  q split('2', 'a\\2')\n", `.a{p:'ab\\';q:'a\\' ''}`},
+		{"both quote marks", vars + ".a\n  p quote(s)\n  q \"{s}\"\n  r 'x' + s\n", `.a{p:"ab\\";q:"ab\\";r:'xab\\'}`},
+		{"url", vars + ".a\n  p url(s)\n  q embedurl(s)\n", `.a{p:url("ab\\");q:url("ab\\")}`},
+
+		// A whole escape at the end needs nothing.
+		{"escaped backslash", ".a\n  p 'ab\\\\'\n  q 'a' + 'b\\\\'\n", `.a{p:'ab\\';q:'ab\\'}`},
+
+		// Only the printed form changes. More text after the cut completes the
+		// escape again, which a doubled backslash in the text would prevent.
+		{"the text is unchanged", vars + ".a\n  p length(s)\n  q unquote(s)\n  r s + '2022'\n", `.a{p:3;q:ab\;r:'ab\2022'}`},
+	})
+}

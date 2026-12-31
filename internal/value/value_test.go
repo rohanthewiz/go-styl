@@ -94,6 +94,17 @@ func TestQuoteText(t *testing.T) {
 		{`it\'s 'x' "y"`, '\'', `'it\'s \'x\' "y"'`},
 		{`it's \"x\"`, '\'', `"it's \"x\""`},
 		{`•'•"•`, '\'', `'•\'•"•'`},
+
+		// A lone last backslash would escape the closing quote. A run of an
+		// even number is whole escapes and stays.
+		{`ab\`, '\'', `'ab\\'`},
+		{`\`, '"', `"\\"`},
+		{`ab\\`, '\'', `'ab\\'`},
+		{`ab\\\`, '\'', `'ab\\\\'`},
+		{`a\b`, '\'', `'a\b'`},
+		{`it's\`, '\'', `"it's\\"`},
+		{`it\'\`, '\'', `'it\'\\'`},
+		{`it's "x"\`, '\'', `'it\'s "x"\\'`},
 	}
 	for _, c := range cases {
 		if got := QuoteText(c.text, c.quote); got != c.want {

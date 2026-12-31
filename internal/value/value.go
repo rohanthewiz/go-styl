@@ -173,12 +173,24 @@ func (s *Str) CSS(pretty bool) string {
 //	it\'s      'it\'s'      the ' is already escaped
 //	it's       "it's"       the other quote needs no escaping
 //	it's "x"   'it\'s "x"'  both are in the text, so ' is escaped
+//	ab\        'ab\\'       a lone last \ would escape the closing quote
+//
+// The last row comes from cutting a string inside an escape, as in
+// substr('ab\2022', 0, 3). The backslash is doubled and not dropped, so that
+// what prints is the text the value has: it has a backslash there, and length()
+// counts it.
 //
 // Changing the quote comes before escaping because it leaves the text as it
 // was written. The fix belongs here, where the value is printed, and not where
 // strings are built: the value keeps its plain text, so length(), comparisons,
 // unquote() and {…} interpolation never see an added backslash.
 func QuoteText(text string, quote rune) string {
+	// This comes first because no choice of quote helps a lone last backslash.
+	// Backslashes pair up from the left, so the last one is alone exactly when
+	// the run of them at the end is odd: `a\` is cut, `a\\` is a whole escape.
+	if run := len(text) - len(strings.TrimRight(text, `\`)); run%2 == 1 {
+		text += `\`
+	}
 	mark := string(quote)
 	if !strings.Contains(text, mark) {
 		return mark + text + mark // nearly every string

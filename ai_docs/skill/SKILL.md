@@ -542,7 +542,8 @@ Strings from `join` `split` `typeof` `unit(n)` print in single quotes
 plain CSS use `unquote()`: `transition-property unquote(join(', ', props))`.
 Comparisons and `{…}` interpolation ignore the quotes.
 A string whose text has its own quote prints with the other one (`"it's" + "x"`
-⇒ `"it'sx"`), or escaped when the text has both.
+⇒ `"it'sx"`), or escaped when the text has both. A lone backslash at the end, from
+cutting an escape, prints doubled (`substr('ab\2022', 0, 3)` ⇒ `'ab\\'`).
 
 **Files** — `image-size('a.png')` ⇒ `w h` in px (`image-size(p, true)` ⇒ `0 0` when
 missing); `embedurl('a.svg'[, 'utf8'])` ⇒ a data URL, for files up to 30 KB.

@@ -1030,6 +1030,9 @@ CSS, go-styl chooses differently on purpose:
   `"it's" + "x"` is `"it'sx"`, and `url(p)` with a `"` in `p` is `url('…')`;
   Stylus prints `'it'sx'`, which is broken CSS. With both quotes in the text,
   the string keeps its quote and escapes it: `'it\'s "x"'`.
+- **A string cut inside an escape still ends.** `substr('ab\2022', 0, 3)` is
+  `'ab\\'`; Stylus prints `'ab\'`, where the backslash escapes the closing
+  quote.
 - **A `;` inside parentheses is kept** in both syntaxes
   (`url(data:image/png;base64,…)`); Stylus fails to parse an unquoted data
   URI.
