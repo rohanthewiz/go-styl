@@ -71,3 +71,33 @@ func TestParseColorCSS(t *testing.T) {
 		}
 	}
 }
+
+func TestQuoteText(t *testing.T) {
+	cases := []struct {
+		text  string
+		quote rune
+		want  string
+	}{
+		{``, '\'', `''`},
+		{`a`, '"', `"a"`},
+		{`it's`, '"', `"it's"`},
+		{`it's`, '\'', `"it's"`},
+		{`say "hi"`, '"', `'say "hi"'`},
+		{`it's "x"`, '\'', `'it\'s "x"'`},
+		{`it's "x"`, '"', `"it's \"x\""`},
+
+		// Escapes in the text are pairs: `\'` needs nothing, `\\'` is an
+		// escaped backslash and then a bare quote.
+		{`it\'s`, '\'', `'it\'s'`},
+		{`a\\'b`, '\'', `"a\\'b"`},
+		{`it\'s 'x'`, '\'', `"it\'s 'x'"`},
+		{`it\'s 'x' "y"`, '\'', `'it\'s \'x\' "y"'`},
+		{`it's \"x\"`, '\'', `"it's \"x\""`},
+		{`•'•"•`, '\'', `'•\'•"•'`},
+	}
+	for _, c := range cases {
+		if got := QuoteText(c.text, c.quote); got != c.want {
+			t.Errorf("QuoteText(%s, %c) = %s, want %s", c.text, c.quote, got, c.want)
+		}
+	}
+}

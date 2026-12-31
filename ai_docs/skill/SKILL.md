@@ -541,6 +541,8 @@ Strings from `join` `split` `typeof` `unit(n)` print in single quotes
 (`join('-', a b)` ⇒ `'a-b'`; `split('-', a-b)`, of a bare word, ⇒ `a b`). For
 plain CSS use `unquote()`: `transition-property unquote(join(', ', props))`.
 Comparisons and `{…}` interpolation ignore the quotes.
+A string whose text has its own quote prints with the other one (`"it's" + "x"`
+⇒ `"it'sx"`), or escaped when the text has both.
 
 **Files** — `image-size('a.png')` ⇒ `w h` in px (`image-size(p, true)` ⇒ `0 0` when
 missing); `embedurl('a.svg'[, 'utf8'])` ⇒ a data URL, for files up to 30 KB.

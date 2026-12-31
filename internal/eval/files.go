@@ -167,7 +167,7 @@ func biEmbedURL(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) (value
 		return nil, fmt.Errorf("embedurl() expects 1 or 2 arguments, got %d", len(args))
 	}
 	href := urlText(args[0])
-	plain := &value.Ident{Name: `url("` + href + `")`}
+	plain := &value.Ident{Name: "url(" + value.QuoteText(href, '"') + ")"}
 	name, hash, _ := strings.Cut(href, "#")
 	if hash != "" {
 		hash = "#" + hash
@@ -194,7 +194,7 @@ func biEmbedURL(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) (value
 			body = "charset=utf-8," + escapeDataURL(string(data))
 		}
 	}
-	return &value.Ident{Name: `url("data:` + mime + ";" + body + `")`}, nil
+	return &value.Ident{Name: "url(" + value.QuoteText("data:"+mime+";"+body, '"') + ")"}, nil
 }
 
 // escapeDataURL squeezes blanks and percent-encodes what can't stand in a

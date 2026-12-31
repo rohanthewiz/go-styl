@@ -36,6 +36,7 @@ type Color struct {
 }
 
 // Str is a string value. Quote is the original quote rune, or 0 if unquoted.
+// It is the quote the string prints with, unless Val contains it (QuoteText).
 type Str struct {
 	Val   string
 	Quote rune
@@ -157,7 +158,62 @@ func (s *Str) CSS(pretty bool) string {
 	if s.Quote == 0 {
 		return s.Val
 	}
-	return string(s.Quote) + s.Val + string(s.Quote)
+	return QuoteText(s.Val, s.Quote)
+}
+
+// QuoteText puts quotes around a string's text so that the result is one CSS
+// string. quote is the preferred mark, either ' or ".
+//
+// A literal can't contain its own quote unescaped, but computed text can:
+// "it's" + "x" has ' as its quote and as part of its text. Stylus prints
+// 'it'sx', which is broken CSS. Here the text decides, for quote = ':
+//
+//	text       printed      why
+//	itsx       'itsx'       nothing to protect
+//	it\'s      'it\'s'      the ' is already escaped
+//	it's       "it's"       the other quote needs no escaping
+//	it's "x"   'it\'s "x"'  both are in the text, so ' is escaped
+//
+// Changing the quote comes before escaping because it leaves the text as it
+// was written. The fix belongs here, where the value is printed, and not where
+// strings are built: the value keeps its plain text, so length(), comparisons,
+// unquote() and {…} interpolation never see an added backslash.
+func QuoteText(text string, quote rune) string {
+	mark := string(quote)
+	if !strings.Contains(text, mark) {
+		return mark + text + mark // nearly every string
+	}
+	other := `"`
+	if quote == '"' {
+		other = `'`
+	}
+
+	// One pass finds which quotes are unescaped and builds the escaped form,
+	// in case both are. Bytes are enough: a backslash or a quote is never part
+	// of a multi-byte rune.
+	var hasMark, hasOther bool
+	var escaped strings.Builder
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; {
+		case c == '\\' && i+1 < len(text):
+			// A backslash and what follows it are a pair, as in the lexer.
+			escaped.WriteByte(c)
+			i++
+		case c == mark[0]:
+			hasMark = true
+			escaped.WriteByte('\\')
+		case c == other[0]:
+			hasOther = true
+		}
+		escaped.WriteByte(text[i])
+	}
+	switch {
+	case !hasMark:
+		return mark + text + mark
+	case !hasOther:
+		return other + text + other
+	}
+	return mark + escaped.String() + mark
 }
 
 // --- Ident ---

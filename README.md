@@ -1026,6 +1026,10 @@ CSS, go-styl chooses differently on purpose:
   commas.)
 - **Backslash-escaped quotes stay inside a string** (`'it\'s'`); Stylus
   fails to parse them.
+- **A string with its own quote in it prints with the other one.**
+  `"it's" + "x"` is `"it'sx"`, and `url(p)` with a `"` in `p` is `url('…')`;
+  Stylus prints `'it'sx'`, which is broken CSS. With both quotes in the text,
+  the string keeps its quote and escapes it: `'it\'s "x"'`.
 - **A `;` inside parentheses is kept** in both syntaxes
   (`url(data:image/png;base64,…)`); Stylus fails to parse an unquoted data
   URI.

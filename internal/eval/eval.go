@@ -913,7 +913,8 @@ func (ev *evaluator) evalExpr(e ast.Expr, scope *Scope) (value.Value, error) {
 // and only evaluates when the contents parse as an expression that
 // references a defined variable. The output then follows Stylus's compiler:
 // strings contribute their unquoted text, list items are joined with no
-// separator, and the whole is wrapped in double quotes.
+// separator, and the whole is wrapped in double quotes (single ones when the
+// text has a double quote in it).
 //
 // ok is false when the token is not a url() call, or when it stays verbatim:
 // no variable is referenced, the contents don't parse, or evaluating them
@@ -931,7 +932,7 @@ func (ev *evaluator) evalURL(name string, scope *Scope) (value.Value, bool) {
 	if err != nil {
 		return nil, false
 	}
-	return &value.Ident{Name: `url("` + urlText(value.Deref(v)) + `")`}, true
+	return &value.Ident{Name: "url(" + value.QuoteText(urlText(value.Deref(v)), '"') + ")"}, true
 }
 
 // refsVariable reports whether e mentions an identifier that names a
