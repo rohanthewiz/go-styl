@@ -143,19 +143,36 @@ func replace(args []value.Value) (value.Value, error) {
 	return &value.Str{Val: strings.ReplaceAll(s, old, with), Quote: quoteOf(args[2])}, nil
 }
 
-// split(delim, str) splits a string into a comma list of strings.
+// split(delim, val) cuts val at each delim into a space list, as in Stylus. The
+// parts are what val was: a word gives bare words, and any other text, including
+// an unquoted string (unquote(), s()), gives quoted strings:
+//
+//	split('-', a-b)    a b
+//	split('-', 'a-b')  'a' 'b'
 func split(args []value.Value) (value.Value, error) {
 	if err := wantArgs("split", args, 2); err != nil {
 		return nil, err
 	}
 	delim := strVal(args[0])
 	parts := strings.Split(strVal(args[1]), delim)
+	_, isWord := args[1].(*value.Ident)
 	items := make([]value.Value, len(parts))
 	for i, p := range parts {
-		items[i] = &value.Str{Val: p, Quote: 0}
+		if isWord {
+			items[i] = &value.Ident{Name: p}
+		} else {
+			items[i] = quoted(p)
+		}
 	}
-	return &value.List{Items: items, Comma: true}, nil
+	return &value.List{Items: items}, nil
 }
+
+// quoted returns text that a built-in computed as a string value. Stylus gives
+// every string node it creates single quotes, whatever quotes the arguments
+// had, so the result prints as 'text', and so does what `+` appends to it.
+// Comparisons and {…} interpolation use the text alone. Results that Stylus
+// makes a Literal, unquote() and s(), have no quotes and don't go through here.
+func quoted(s string) value.Value { return &value.Str{Val: s, Quote: '\''} }
 
 func quoteOf(v value.Value) rune {
 	if s, ok := v.(*value.Str); ok {
@@ -166,7 +183,6 @@ func quoteOf(v value.Value) rune {
 
 // The path functions work on slash-separated paths (URLs and asset paths
 // in a stylesheet) and return single-quoted strings, as Stylus does.
-func pathStr(s string) value.Value { return &value.Str{Val: s, Quote: '\''} }
 
 // basename(path, [ext]) is the last path element, without ext when it ends
 // the name: basename("a/b/c.png", ".png") is 'c'.
@@ -178,7 +194,7 @@ func basename(args []value.Value) (value.Value, error) {
 	if len(args) == 2 {
 		base = strings.TrimSuffix(base, strVal(args[1]))
 	}
-	return pathStr(base), nil
+	return quoted(base), nil
 }
 
 // dirname(path) is everything before the last element: 'a/b'.
@@ -186,7 +202,7 @@ func dirname(args []value.Value) (value.Value, error) {
 	if err := wantArgs("dirname", args, 1); err != nil {
 		return nil, err
 	}
-	return pathStr(path.Dir(strVal(args[0]))), nil
+	return quoted(path.Dir(strVal(args[0]))), nil
 }
 
 // extname(path) is the extension, dot included: '.png'.
@@ -194,7 +210,7 @@ func extname(args []value.Value) (value.Value, error) {
 	if err := wantArgs("extname", args, 1); err != nil {
 		return nil, err
 	}
-	return pathStr(path.Ext(strVal(args[0]))), nil
+	return quoted(path.Ext(strVal(args[0]))), nil
 }
 
 // pathjoin(parts...) joins and cleans path parts: 'a/b/c.png'.
@@ -203,7 +219,7 @@ func pathjoin(args []value.Value) (value.Value, error) {
 	for i, a := range args {
 		parts[i] = strVal(a)
 	}
-	return pathStr(path.Join(parts...)), nil
+	return quoted(path.Join(parts...)), nil
 }
 
 // slice(val, start, [end]) is the part of a list or a text from start up to but

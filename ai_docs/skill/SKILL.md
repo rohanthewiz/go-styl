@@ -536,7 +536,11 @@ block of rules. `use()` is unsupported (JS plugins).
 
 **String** — `unquote(s)` `quote(s)`; `s(fmt, args…)` (sprintf-style);
 `uppercase(s)` `lowercase(s)`; `substr(s, start[, len])`;
-`replace(find, repl, s)`; `split(delim, s)`.
+`replace(find, repl, s)`; `split(delim, s)` ⇒ a space list.
+Strings from `join` `split` `typeof` `unit(n)` print in single quotes
+(`join('-', a b)` ⇒ `'a-b'`; `split('-', a-b)`, of a bare word, ⇒ `a b`). For
+plain CSS use `unquote()`: `transition-property unquote(join(', ', props))`.
+Comparisons and `{…}` interpolation ignore the quotes.
 
 **Files** — `image-size('a.png')` ⇒ `w h` in px (`image-size(p, true)` ⇒ `0 0` when
 missing); `embedurl('a.svg'[, 'utf8'])` ⇒ a data URL, for files up to 30 KB.

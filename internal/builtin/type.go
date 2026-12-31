@@ -19,6 +19,7 @@ func init() {
 	register("error(msg)", errorFn)
 }
 
+// typeOf returns the type's name as a string: type(5px) is 'unit'.
 func typeOf(args []value.Value) (value.Value, error) {
 	if len(args) == 0 {
 		return nil, fmt.Errorf("typeof() expects 1 argument, got 0")
@@ -38,17 +39,18 @@ func typeOf(args []value.Value) (value.Value, error) {
 	default:
 		name = v.TypeName()
 	}
-	return &value.Str{Val: name, Quote: 0}, nil
+	return quoted(name), nil
 }
 
-// unit(n) returns n's unit as a string; unit(n, u) returns n with unit u.
+// unit(n) returns n's unit as a string, an empty one when it has none;
+// unit(n, u) returns n with unit u.
 func unit(args []value.Value) (value.Value, error) {
 	if len(args) == 1 {
 		n, err := argNum("unit", args, 0)
 		if err != nil {
 			return nil, err
 		}
-		return &value.Str{Val: n.Unit, Quote: 0}, nil
+		return quoted(n.Unit), nil
 	}
 	if err := wantArgs("unit", args, 2); err != nil {
 		return nil, err

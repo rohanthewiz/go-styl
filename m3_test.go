@@ -44,7 +44,7 @@ func TestBuiltins(t *testing.T) {
 		// list
 		{"length", "length(1 2 3)", "3"},
 		{"index", "index(a b c, b)", "1"},
-		{"join", `join("-", 1 2 3)`, "1-2-3"},
+		{"join", `join("-", 1 2 3)`, "'1-2-3'"},
 		{"last", "last(1 2 3)", "3"},
 		{"push", "length(push(1 2, 3))", "3"},
 		// string
@@ -55,9 +55,9 @@ func TestBuiltins(t *testing.T) {
 		{"replace", `replace("o", "0", "foo")`, `"f00"`},
 		{"sprintf", `s("%s-%s", a, b)`, "a-b"},
 		// type
-		{"typeof unit", "typeof(10px)", "unit"},
-		{"typeof color", "typeof(#fff)", "rgba"},
-		{"unit getter", "unit(10px)", "px"},
+		{"typeof unit", "typeof(10px)", "'unit'"},
+		{"typeof color", "typeof(#fff)", "'rgba'"},
+		{"unit getter", "unit(10px)", "'px'"},
 		{"unit setter", "unit(10, em)", "10em"},
 		{"match true", `match("^a", "abc")`, "true"},
 		{"light", "light(#fff)", "true"},

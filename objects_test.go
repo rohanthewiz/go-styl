@@ -180,7 +180,7 @@ opt = json('missing.json', { hash: true, optional: true })
 	if err != nil {
 		t.Fatalf("BuildFile: %v", err)
 	}
-	want := ".j{w:#f00 10px hello world 3 true;x:1em 2}.k{w:#f00}.l{w:#f00 2 hello world}.l2{w:'#f00'}.l3{w:null}"
+	want := ".j{w:#f00 10px hello world 3 true;x:1em 2}.k{w:#f00}.l{w:#f00 2 hello world}.l2{w:'#f00'}.l3{w:'null'}"
 	if got := strings.TrimRight(res.CSS, ""); got != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}

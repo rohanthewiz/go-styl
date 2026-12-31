@@ -1,0 +1,36 @@
+// Quotes on the strings that built-ins compute, and where only the text counts.
+props = opacity color
+
+.join
+  a join('-', a b)
+  b join(', ', 'a' "b")
+  c join('-', '')
+  d unquote(join(', ', props))
+  e join('-', a b) + 'x'
+  f join('/', split('-', 'a-b-c'))
+  g 1px join('-', ()) 2px
+
+.type
+  a type(1px) typeof(solid)
+  b unit(5px) unit(5) unit(5, 'px')
+  c '%s' % type(1px)
+  d substr(type(1px), 0, 2)
+
+// The parts are what was split: strings, or the words of a word.
+.split
+  a split(',', 'a,b')
+  b split(',', "a,b")
+  c split('-', a-b)
+  d split(' ', unquote('a b'))
+  e split(',', 'a,b')[1]
+  f list-separator(split(',', 'a,b'))
+  g slice(split(' ', 'a b c'), 1)
+
+.text
+  a join('-', a b) == 'a-b'
+  b unit(3px) == px
+  c b in split(',', 'a,b')
+
+for n in split(' ', 'one two')
+  .{n}
+    name n

@@ -38,7 +38,7 @@ func TestKeywordArguments(t *testing.T) {
 		{"not among arguments", "m(a, b)\n  p arguments\n.a\n  m(1, b: 2)\n", ".a{p:1}"},
 		{"rest parameter gets the others", "m(a, r...)\n  p a\n  q r\n.a\n  m(1, 2, a: 3)\n", ".a{p:3;q:1 2}"},
 		{"built-ins", ".a\n  p lighten(amount: 10%, color: #333)\n  q rgba(alpha: 0.5, 1, 2, 3)\n  r rgba(alpha: 0.5, #fff)\n  s join(1, 2, delim: '-')\n",
-			".a{p:#474747;q:rgba(1,2,3,.5);r:rgba(255,255,255,.5);s:1-2}"},
+			".a{p:#474747;q:rgba(1,2,3,.5);r:rgba(255,255,255,.5);s:'1-2'}"},
 		{"ternary is not a name", m + ".a\n  m(true ? 1 : 2, 3)\n", ".a{p:1 3}"},
 		{"unknown function keeps the names", ".a\n  p foo(a: 1, 2)\n", ".a{p:foo(a:1,2)}"}, // differs: foo(2)
 	})

@@ -313,7 +313,7 @@ shadows = 0 1px 2px rgba(0,0,0,0.2), 0 8px 24px rgba(0,0,0,0.08)
 <li><code>last(list)</code> — final item</li>
 <li><code>index(list, item)</code> — zero-based position (or null)</li>
 <li><code>push(list, item)</code> / <code>unshift(list, item)</code> — grow a list</li>
-<li><code>join(sep, list)</code> — stringify with a separator</li>
+<li><code>join(sep, list)</code> — one string with a separator; it prints in quotes, so write <code>unquote(join(', ', list))</code> for plain CSS</li>
 </ul>
 <p>Lists really shine with <code>for … in</code> loops (lesson 11), where each item stamps out a rule.</p>`,
   ],

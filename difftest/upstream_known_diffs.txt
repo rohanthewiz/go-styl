@@ -16,7 +16,6 @@ difftest/upstream/cases/bifs.cache.samename.styl go-error 2:3: undefined block m
 difftest/upstream/cases/bifs.cache.size.styl go-error 2:3: undefined block mixin "cache"
 difftest/upstream/cases/bifs.cache.styl go-error 2:3: undefined block mixin "cache"
 difftest/upstream/cases/bifs.called-from.styl diff
-difftest/upstream/cases/bifs.convert.styl diff
 difftest/upstream/cases/bifs.current-media.styl diff
 difftest/upstream/cases/bifs.floats.styl diff
 difftest/upstream/cases/bifs.image-size.styl diff
@@ -28,8 +27,6 @@ difftest/upstream/cases/bifs.push.styl diff
 difftest/upstream/cases/bifs.remove.styl go-error 2:3: property "test": an object is not a CSS value (read a key with obj.key or obj[key])
 difftest/upstream/cases/bifs.selector.exitsts.styl diff
 difftest/upstream/cases/bifs.selector.styl go-error 102:2: selector() expects a string, got ident
-difftest/upstream/cases/bifs.slice.styl diff
-difftest/upstream/cases/bifs.split.styl diff
 difftest/upstream/cases/bifs.type.styl diff
 difftest/upstream/cases/bifs.url.styl diff
 difftest/upstream/cases/bifs.use.styl go-error 1:1: use() loads a JavaScript plugin, which go-styl cannot run (pass Go values in with Options.Globals instead)
@@ -60,7 +57,6 @@ difftest/upstream/cases/keyframes.fabrication.defaults.styl diff
 difftest/upstream/cases/keyframes.fabrication.styl diff
 difftest/upstream/cases/keyframes.newlines.styl diff
 difftest/upstream/cases/keyframes.styl go-error 47:9: property "left" must appear inside a selector
-difftest/upstream/cases/kwargs.styl diff
 difftest/upstream/cases/literal.color.styl go-error 2:3: invalid hex color "#e"
 difftest/upstream/cases/media.complex.styl go-error 47:3: unexpected character "."
 difftest/upstream/cases/mixins.complex.styl diff
@@ -75,7 +71,6 @@ difftest/upstream/cases/operators.assignment.root.styl diff
 difftest/upstream/cases/operators.complex.styl go-error 3:3: property "foo" must appear inside a selector
 difftest/upstream/cases/operators.in.styl diff
 difftest/upstream/cases/operators.precedence.styl diff
-difftest/upstream/cases/operators.styl diff
 difftest/upstream/cases/operators.subscript.assign.styl diff
 difftest/upstream/cases/operators.subscript.range.styl go-error 13:3: unexpected "]" in expression
 difftest/upstream/cases/operators.subscript.styl go-error 4:3: list index must be a number, got string
@@ -85,7 +80,6 @@ difftest/upstream/cases/parent.complex.styl diff
 difftest/upstream/cases/parent.styl diff
 difftest/upstream/cases/parse.styl go-error 75:1: undefined mixin "body"
 difftest/upstream/cases/properties.styl diff
-difftest/upstream/cases/property-access.siblings.styl diff
 difftest/upstream/cases/regression.1206.styl go-error 2:3: invalid hex color "#000FFFA"
 difftest/upstream/cases/regression.1277.styl diff
 difftest/upstream/cases/regression.142.styl go-error 11:3: expected a property declaration, got ":nth-child(2)"

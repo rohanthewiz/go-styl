@@ -23,7 +23,8 @@ brand = #3498db
   // length / index / join operate on space- or comma-separated lists.
   count length(1px 2px 3px)                  // 3
   position index(a b c, b)                   // 1
-  joined join("-", foo bar baz)              // foo-bar-baz
+  joined join("-", foo bar baz)              // 'foo-bar-baz'
+  bare unquote(join("-", foo bar baz))       // foo-bar-baz
 
 .strings
   label unquote("data-id")                   // data-id  (drops the quotes)
@@ -31,6 +32,6 @@ brand = #3498db
   slice substr("stylus", 0, 4)               // "styl"
 
 .types
-  kind typeof(10px)                          // unit
-  the-unit unit(10px)                        // px
+  kind typeof(10px)                          // 'unit'
+  the-unit unit(10px)                        // 'px'
   retyped unit(10, "em")                     // 10em

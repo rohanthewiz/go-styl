@@ -115,7 +115,9 @@ func first(args []value.Value) (value.Value, error) {
 }
 
 // join(delim, vals...) joins values into a string with the given separator:
-// one list's items, or several arguments.
+// one list's items, or several arguments. The result prints in quotes, as in
+// Stylus, so a value that is CSS itself needs unquote():
+// transition-property unquote(join(', ', props)).
 func join(args []value.Value) (value.Value, error) {
 	if len(args) == 0 {
 		return nil, fmt.Errorf("join() expects a delimiter and values")
@@ -126,6 +128,12 @@ func join(args []value.Value) (value.Value, error) {
 	vals := args[1:]
 	if len(vals) == 1 {
 		vals = asItems(vals[0])
+	}
+	// An empty list joins to an empty text without quotes, so a declaration
+	// prints nothing for it, as in Stylus. Stylus's result is null there, but
+	// null can't be joined to anything: 'a' + null is 'anull'.
+	if len(vals) == 0 {
+		return &value.Str{}, nil
 	}
 	sep, ok := args[0].(*value.Str)
 	sepStr := ""
@@ -146,7 +154,7 @@ func join(args []value.Value) (value.Value, error) {
 		}
 		parts = append(parts, it.CSS(true))
 	}
-	return &value.Str{Val: strings.Join(parts, sepStr), Quote: 0}, nil
+	return quoted(strings.Join(parts, sepStr)), nil
 }
 
 func listComma(v value.Value) bool {
