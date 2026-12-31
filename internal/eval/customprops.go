@@ -19,7 +19,71 @@ import (
 //	t = l 2px       at the end (settleProps), because t was made before it
 //	l = t           was known that l would be assigned from it
 //
-// Every other reference stays live.
+// Every other reference stays live, for as long as it is a value. Once it is text
+// it can't be written out any more, and var() means nothing in a string, a
+// selector or a query. So whatever computes from a value or makes text of it takes
+// the compile-time value, however deep the variable is in there (concrete):
+//
+//	built-ins                  join(' ', 1px (l 2px)), sum(l 2px)
+//	operators                  'x' + foo(l), foo(l) == foo(1px)
+//	interpolation and url()    .a-{l 2px}
+//	queries                    @media (min-width: foo(l))
+//	keys of an object          obj[foo(l)]
+//
+// The exceptions are the built-ins that only hand a value on (handsOn), such as
+// push(): what they return is still a value, and its items stay live.
+
+// handsOnValues names the built-ins that return or store what they are given
+// without computing from it. They get their arguments with the references inside
+// still live, so that `box-shadow push(shadows, s)` follows a theme. For a
+// built-in that is missing here the output is right but not live, so that is the
+// safe default for a new one.
+//
+// merge(), extend() and remove() aren't here because it makes no difference to
+// them: concrete doesn't look into an object. slice() is a case of its own, see
+// handsOn.
+var handsOnValues = map[string]bool{
+	// Lists: the items end up in the result.
+	"push": true, "append": true, "unshift": true, "prepend": true,
+	"pop": true, "shift": true, "first": true, "last": true,
+	"keys": true, "values": true, "clone": true,
+	// These change a number and return anything else as it is.
+	"remove-unit": true, "percent-to-decimal": true, "convert": true,
+	// The value goes into a variable or a declaration.
+	"define": true, "add-property": true,
+	// The operator decides, as it does when it is written as one.
+	"operate": true,
+}
+
+// handsOn reports whether a call of a built-in hands its arguments on. slice()
+// does for a list, but of anything else it cuts the text.
+func handsOn(name string, args []value.Value) bool {
+	if name == "slice" && len(args) > 0 {
+		_, isList := value.Deref(args[0]).(*value.List)
+		return isList
+	}
+	return handsOnValues[name]
+}
+
+// concrete returns the compile-time value of v: without a reference to an
+// exposed variable anywhere in it. value.Deref does that for v alone, not for
+// what is inside a list or a CSS call.
+//
+//	v                  Deref              concrete
+//	l                  1px                1px
+//	l 2px              var(--l) 2px       1px 2px
+//	foo(l)             foo(var(--l))      foo(1px)
+//
+// A value without references, nearly every one, is returned as it is and not
+// copied. An object always is: it is shared by reference, so a copy would lose
+// what is assigned to it later.
+func (ev *evaluator) concrete(v value.Value) value.Value {
+	v = value.Deref(v)
+	if len(varsIn(nil, v)) == 0 {
+		return v
+	}
+	return ev.mapVars(v, func(w *value.Var) value.Value { return ev.concrete(w.Inner) })
+}
 
 // wrapVar wraps a value bound to a CustomProperties-listed name in the root
 // scope, so direct references render var(--name). Bindings in nested scopes

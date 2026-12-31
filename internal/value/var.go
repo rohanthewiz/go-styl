@@ -3,8 +3,9 @@ package value
 // Var is a variable exposed as a CSS custom property (via
 // Options.CustomProperties). In value position it renders var(--name), so the
 // browser resolves it at runtime; operations that need the concrete value —
-// arithmetic, comparisons, built-ins, interpolation — unwrap it with Deref
-// and compute from the compile-time value.
+// arithmetic, comparisons, built-ins, interpolation — compute from the
+// compile-time value. Deref unwraps a value that is a Var itself; the evaluator's
+// concrete also resolves those inside a list or a CSS call.
 type Var struct {
 	Name  string // custom property name, without the "--" prefix
 	Inner Value  // the compile-time value

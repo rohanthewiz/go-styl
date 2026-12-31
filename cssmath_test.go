@@ -116,3 +116,13 @@ func TestCSSMathCustomProperties(t *testing.T) {
 		t.Errorf("migrate: nothing is frozen here, got %v", res.Notes)
 	}
 }
+
+// The operands can come as a list, and that can be empty.
+func TestMinMaxOfEmptyList(t *testing.T) {
+	for _, call := range []string{"min(e)", "max(e)", "min(())", "min()"} {
+		_, err := styl.Compile("e = ()\n.a\n  z "+call+"\n", styl.Options{})
+		if err == nil || !strings.Contains(err.Error(), "expects at least 1 argument") {
+			t.Errorf("%s: got %v", call, err)
+		}
+	}
+}

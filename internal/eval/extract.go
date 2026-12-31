@@ -5,7 +5,6 @@ import (
 
 	"github.com/rohanthewiz/go-styl/internal/ast"
 	"github.com/rohanthewiz/go-styl/internal/css"
-	"github.com/rohanthewiz/go-styl/internal/value"
 )
 
 // ManifestVar is one root-scope variable and its final compile-time CSS value.
@@ -48,7 +47,7 @@ func manifestOf(ev *evaluator, nodes []css.Node) *Manifest {
 		if isCode(v) {
 			continue // a function or block has no text to export
 		}
-		m.Vars = append(m.Vars, ManifestVar{Name: name, Value: value.Deref(v).CSS(true)})
+		m.Vars = append(m.Vars, ManifestVar{Name: name, Value: ev.concrete(v).CSS(true)})
 	}
 	sort.Slice(m.Vars, func(i, j int) bool { return m.Vars[i].Name < m.Vars[j].Name })
 	return m

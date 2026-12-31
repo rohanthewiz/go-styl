@@ -266,7 +266,7 @@ func pairPart(fn string, i int) Func {
 			return &value.List{Items: out}, nil
 		}
 		for _, pair := range asItems(args[0]) {
-			items := asItems(pair)
+			items := asItems(value.Deref(pair)) // a pair can be an exposed variable
 			if len(items) <= i {
 				return nil, fmt.Errorf("%s() expects a list of pairs, got %s", fn, pair.CSS(true))
 			}

@@ -265,6 +265,13 @@ CSS functions like `translateX(x)`) stay `var(--name)`. Mixin arguments keep
 the `var()` reference too, so `bordered(primary)` emits
 `border: 1px solid var(--primary)`.
 
+A computation also uses the compile-time value of a token inside a list or a CSS
+function: with `gap = 8px`, `sum(gap 2px)` is `10px` and `'x' + foo(gap)` is
+`'xfoo(8px)'`. Built-ins that only hand a value on keep it live: `push()`,
+`unshift()`, `pop()`, `shift()`, `first()`, `last()`, `slice()` of a list,
+`keys()`, `values()`, `clone()`, `merge()`, `define()` and `add-property()`. So
+`first(gap 2px)` is `var(--gap)`.
+
 A token can be assigned again from itself, as in
 `shadow = shadow, 0 0 4px #000`. CSS doesn't allow a custom property that refers
 to itself, so the old value is written out there. The same goes for tokens that

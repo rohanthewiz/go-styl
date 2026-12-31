@@ -108,14 +108,15 @@ func minMax(fn string, wantMax bool) Func {
 		op = ">"
 	}
 	return func(args []value.Value) (value.Value, error) {
-		if len(args) == 0 {
-			return nil, fmt.Errorf("%s() expects at least 1 argument", fn)
-		}
 		// A single list argument is treated as the set of operands.
 		if len(args) == 1 {
 			if l, ok := args[0].(*value.List); ok {
 				args = l.Items
 			}
+		}
+		// After that, because the list can be empty.
+		if len(args) == 0 {
+			return nil, fmt.Errorf("%s() expects at least 1 argument", fn)
 		}
 		best, err := argNum(fn, args, 0)
 		if err != nil {

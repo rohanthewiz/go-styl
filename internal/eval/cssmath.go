@@ -33,10 +33,6 @@ import (
 //	             min(), max() ─ keepMinMax? ─ yes ──► mathCall
 //	                                   └───── no ───► the built-in
 
-// allProps is the value of evaluator.inlined that stands for every custom
-// property, set in queries and interpolation. It can't be the name of one.
-const allProps = "*"
-
 // isMathFunc reports whether name is a function handled here. A function of the
 // sheet with the same name goes first (see evalCall).
 func isMathFunc(name string) bool {
@@ -191,14 +187,9 @@ func (ev *evaluator) mathText(v value.Value, unit string) string {
 }
 
 // mathCall writes a call of a math function as CSS. An exposed variable
-// (Options.CustomProperties) prints as var(--name), but that is invalid in a
-// query and in a selector, so there its value is written out.
+// (Options.CustomProperties) prints as var(--name). Where that is invalid, in a
+// query or a selector, concrete writes the call again with its value.
 func (ev *evaluator) mathCall(name string, args []value.Value) value.Value {
-	if ev.inlined == allProps {
-		var byValue func(w *value.Var) value.Value
-		byValue = func(w *value.Var) value.Value { return ev.mapVars(w.Inner, byValue) }
-		args = ev.mapEach(args, byValue)
-	}
 	sep := ","
 	if ev.opts.Pretty {
 		sep = ", "

@@ -91,7 +91,7 @@ func (ev *evaluator) assignTo(target ast.Expr, scope *Scope, set func(old value.
 		if err != nil {
 			return err
 		}
-		container, index = t.X, value.Deref(k)
+		container, index = t.X, ev.concrete(k)
 	default:
 		return fmt.Errorf("invalid assignment target")
 	}

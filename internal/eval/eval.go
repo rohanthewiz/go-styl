@@ -76,7 +76,7 @@ type evaluator struct {
 	importers   []string              // directories of the files whose @imports are running, outermost first
 	customProps map[string]bool       // variable names exposed as CSS custom properties
 	rootScope   *Scope                // the stylesheet's root scope (custom props bind here)
-	inlined     string                // the custom property being assigned, or allProps: written out by value (see customprops.go)
+	inlined     string                // the custom property being assigned: written out by value (see customprops.go)
 	// cur is the context of the statement executing now. Expression
 	// evaluation only carries a scope, so the built-ins that read or change
 	// where they are called from — selector(), current-media(),
@@ -1051,7 +1051,7 @@ func (ev *evaluator) evalURL(name string, scope *Scope) (value.Value, bool) {
 	if err != nil {
 		return nil, false
 	}
-	return &value.Ident{Name: "url(" + value.QuoteText(urlText(value.Deref(v)), '"') + ")"}, true
+	return &value.Ident{Name: "url(" + value.QuoteText(urlText(ev.concrete(v)), '"') + ")"}, true
 }
 
 // refsVariable reports whether e mentions an identifier that names a
@@ -1126,7 +1126,7 @@ func (ev *evaluator) evalIndex(ix *ast.Index, scope *Scope) (value.Value, error)
 	if err != nil {
 		return nil, err
 	}
-	v, idx = value.Deref(v), value.Deref(idx)
+	v, idx = value.Deref(v), ev.concrete(idx) // an item stays live, a key is text
 
 	// obj[key]: a missing key is null, like obj.key.
 	if h, ok := v.(*value.Hash); ok {
@@ -1253,9 +1253,10 @@ func (ev *evaluator) evalBinary(b *ast.Binary, scope *Scope) (value.Value, error
 		// wrapped — font: 14px/var(--lh) is valid CSS.
 		return &value.SlashList{L: l, R: r}, nil
 	}
-	// Operations below compute from concrete values, so custom-property
-	// wrappers resolve to their compile-time value here.
-	l, r = value.Deref(l), value.Deref(r)
+	// Operations below compute from concrete values or join them as text, so
+	// references to custom properties resolve to their compile-time value here,
+	// also those inside a list or a CSS call.
+	l, r = ev.concrete(l), ev.concrete(r)
 
 	// Stylus's sprintf operator: `"calc(100vh - %s)" % x` is s(fmt, x), and a
 	// list on the right spreads into one argument per item, so
@@ -1453,21 +1454,22 @@ func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
 		}
 	}
 
+	// Built-ins type-switch on concrete values, so custom-property wrappers
+	// resolve to their compile-time value. Those that only hand a value on keep
+	// the ones inside it. (User-defined functions above receive the wrapper: uses
+	// inside their bodies deref lazily, so emitted declarations keep var(--name).)
+	resolve := ev.concrete
+	if handsOn(c.Name, args) {
+		resolve = value.Deref
+	}
+	for i, a := range args {
+		args[i] = resolve(a)
+	}
+
 	// Built-ins that need the evaluator (the call site's selector, scope or
 	// rule; files; options) rather than just their argument values.
 	if fn, ok := ctxBuiltins[c.Name]; ok {
-		for i, a := range args {
-			args[i] = value.Deref(a)
-		}
 		return fn(ev, c, args, scope)
-	}
-
-	// Built-ins type-switch on concrete values, so custom-property wrappers
-	// resolve to their compile-time value. (User-defined functions above
-	// receive the wrapper: uses inside their bodies deref lazily, so emitted
-	// declarations keep var(--name).)
-	for i, a := range args {
-		args[i] = value.Deref(a)
 	}
 	if builtin.SpreadsLists[c.Name] {
 		args = spreadLists(args)

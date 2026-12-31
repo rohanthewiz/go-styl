@@ -165,10 +165,7 @@ func (ev *evaluator) interpolateString(s string, scope *Scope) (string, error) {
 // evalString parses and evaluates a single expression from raw source, returning
 // its CSS form. It is the bridge used to resolve interpolation contents.
 func (ev *evaluator) evalString(src string, scope *Scope) (string, error) {
-	prev := ev.inlined
-	ev.inlined = allProps // see interpText
 	v, err := ev.evalSource(src, scope)
-	ev.inlined = prev
 	if err != nil {
 		return "", err
 	}
@@ -187,9 +184,9 @@ func (ev *evaluator) evalSource(src string, scope *Scope) (value.Value, error) {
 // interpText is what a value contributes to the text it is interpolated into.
 func (ev *evaluator) interpText(v value.Value) string {
 	// Interpolation asks for the value's text; a var(--name) reference would
-	// be invalid in selectors and media queries, so custom-property wrappers
-	// resolve to their compile-time value.
-	v = value.Deref(v)
+	// be invalid in selectors and media queries, so custom properties resolve to
+	// their compile-time value.
+	v = ev.concrete(v)
 	// A string contributes its raw text, without quotes, as in Stylus's
 	// interpolate(): with s = "x", `.a-{s}` is `.a-x`, not `.a-"x"`.
 	// (Stylus also drops units and keeps only a list's first item there;
