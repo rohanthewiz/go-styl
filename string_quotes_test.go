@@ -44,3 +44,38 @@ func TestStringCutInsideAnEscape(t *testing.T) {
 		{"the text is unchanged", vars + ".a\n  p length(s)\n  q unquote(s)\n  r s + '2022'\n", `.a{p:3;q:ab\;r:'ab\2022'}`},
 	})
 }
+
+// TestInterpolatedIntoQuotedCSS covers `{…}` between quotes in text that isn't
+// an expression: selectors, at-rule preludes, calc() and url() (N-077). The
+// value may hold the author's quote, or end in half of an escape, and the
+// result must still be one CSS string. Stylus doesn't interpolate there.
+func TestInterpolatedIntoQuotedCSS(t *testing.T) {
+	const vars = "s = \"it's\"\nd = 'say \"hi\"'\nc = substr('ab\\2022', 0, 3)\nx = foo\n"
+	runCompileCases(t, []compileCase{
+		{"attribute, single quotes", vars + ".c[a='{s}']\n  top 0\n", `.c[a="it's"]{top:0}`},
+		{"attribute, double quotes", vars + ".c[a=\"{d}\"]\n  top 0\n", `.c[a='say "hi"']{top:0}`},
+		{"both quotes", vars + ".c[a='{s} {d}']\n  top 0\n", `.c[a='it\'s say "hi"']{top:0}`},
+		{"cut inside an escape", vars + ".c[a='{c}']\n  top 0\n", `.c[a='ab\\']{top:0}`},
+		{"escape completed by the text after it", vars + ".c[a='{c}2022']\n  top 0\n", `.c[a='ab\2022']{top:0}`},
+		{"several strings", vars + ".c[a='{s}'][b=\"{x}\"] > [e=\"{d}\"]\n  top 0\n", `.c[a="it's"][b="foo"] > [e='say "hi"']{top:0}`},
+		{"in :not()", vars + ".c:not([a='{s}'])\n  top 0\n", `.c:not([a="it's"]){top:0}`},
+
+		// The new quotes must hold for whatever reads the selector next.
+		{"comma in the value", vars + "k = s + ' \"a, .b\"'\n.c[a='{k}'], .d\n  top 0\n", `.c[a='it\'s "a, .b"'],.d{top:0}`},
+		{"nested", vars + ".p\n  .c[a='{s}']\n    top 0\n    &:hover\n      top 1\n", `.p .c[a="it's"]{top:0}.p .c[a="it's"]:hover{top:1}`},
+		{"extend", vars + ".c[a=\"it's\"]\n  top 0\n.z\n  @extend .c[a='{s}']\n", `.c[a="it's"],.z{top:0}`},
+
+		{"supports", vars + "@supports (content: '{s}')\n  .a\n    top 0\n", `@supports (content:"it's"){.a{top:0}}`},
+		{"media", vars + "@media screen and (y: '{s}')\n  .a\n    top 0\n", `@media screen and (y:"it's"){.a{top:0}}`},
+		{"calc and url", vars + ".a\n  top calc('{s}')\n  left url('{s}.png')\n  right url(\"{d}.png\")\n", `.a{top:calc("it's");left:url("it's.png");right:url('say "hi".png')}`},
+
+		// Nothing else changes.
+		{"quotes as written", vars + ".c[a='{x}'][b=\"{x}\"]\n  top 0\n", `.c[a='foo'][b="foo"]{top:0}`},
+		{"escaped by the author", vars + ".c[a='it\\'s {x}'][b='\\\\']\n  top 0\n", `.c[a='it\'s foo'][b='\\']{top:0}`},
+		{"value brings its own quotes", vars + "q = '\"it\"'\n.c[a={q}][b='{x}']\n  top 0\n", `.c[a="it"][b='foo']{top:0}`},
+		{"escaped quote outside a string", vars + ".it\\'s-{x}[a='{s}']\n  top 0\n", `.it\'s-foo[a="it's"]{top:0}`},
+		{"lone brace in a string", vars + ".c[a='{']\n  top 0\n", `.c[a='{']{top:0}`},
+		{"no group after a lone brace", vars + ".c[a='{'][b='{x}']\n  top 0\n", `.c[a='{'][b='{x}']{top:0}`},
+		{"lone brace after a group", vars + ".c[a='{s}{']\n  top 0\n", `.c[a="it's{"]{top:0}`},
+	})
+}

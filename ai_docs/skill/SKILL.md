@@ -554,7 +554,9 @@ plain CSS use `unquote()`: `transition-property unquote(join(', ', props))`.
 Comparisons and `{…}` interpolation ignore the quotes.
 A string whose text has its own quote prints with the other one (`"it's" + "x"`
 ⇒ `"it'sx"`), or escaped when the text has both. A lone backslash at the end, from
-cutting an escape, prints doubled (`substr('ab\2022', 0, 3)` ⇒ `'ab\\'`).
+cutting an escape, prints doubled (`substr('ab\2022', 0, 3)` ⇒ `'ab\\'`). Both
+hold for `{…}` between quotes in a selector or an at-rule too: `[a='{s}']` with
+`s = "it's"` ⇒ `[a="it's"]`.
 
 **Files** — `image-size('a.png')` ⇒ `w h` in px (`image-size(p, true)` ⇒ `0 0` when
 missing); `embedurl('a.svg'[, 'utf8'])` ⇒ a data URL, for files up to 30 KB.

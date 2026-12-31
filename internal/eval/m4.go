@@ -46,27 +46,64 @@ func (ev *evaluator) interpolateName(s string, scope *Scope) (string, error) {
 }
 
 // interpolateWith replaces each `{…}` group in s with what eval makes of it.
+//
+// s is raw CSS text that can have quoted strings in it, and a value put into
+// one can hold the quote around it or end in half of an escape. So a string is
+// collected on its own and quoted again when it closes. For s = `[a='{d}']`:
+//
+//	d          result
+//	x          [a='x']
+//	it's       [a="it's"]
+//	it's "x"   [a='it\'s "x"']
+//
+// Only the quotes in s itself open and close strings, not those in a value, so
+// `[a={d}]` with d = "'x'" is `[a='x']`. A string without a group comes out as
+// it was written, since QuoteText only changes text that needs it.
 func interpolateWith(s string, eval func(src string) (string, error)) (string, error) {
 	runes := []rune(s)
-	var b strings.Builder
+	var out, str strings.Builder // the result, and the text of the open string
+	cur := &out                  // where text goes: &str inside a string
+	var quote rune               // the open string's quote, 0 outside one
+	literal := false             // set after an unmatched `{`: no more groups
 	for i := 0; i < len(runes); i++ {
-		if runes[i] != '{' {
-			b.WriteRune(runes[i])
-			continue
+		switch c := runes[i]; {
+		case c == '\\' && i+1 < len(runes) && runes[i+1] != '{':
+			// An escaped quote neither opens nor closes a string. `\{x}` is
+			// still a group here, unlike in interpolateString.
+			cur.WriteRune(c)
+			i++
+			cur.WriteRune(runes[i])
+		case quote == 0 && (c == '"' || c == '\''):
+			quote, cur = c, &str
+			str.Reset()
+		case quote != 0 && c == quote:
+			out.WriteString(value.QuoteText(str.String(), quote))
+			quote, cur = 0, &out
+		case c == '{' && !literal:
+			end := matchBrace(runes, i)
+			if end < 0 {
+				// Unterminated: this and any later `{` is a plain character. The
+				// scan goes on, since the open string still has to be closed.
+				literal = true
+				cur.WriteRune(c)
+				continue
+			}
+			text, err := eval(string(runes[i+1 : end]))
+			if err != nil {
+				return "", err
+			}
+			cur.WriteString(text)
+			i = end
+		default:
+			cur.WriteRune(c)
 		}
-		end := matchBrace(runes, i)
-		if end < 0 {
-			b.WriteString(string(runes[i:])) // unterminated: keep literally
-			break
-		}
-		out, err := eval(string(runes[i+1 : end]))
-		if err != nil {
-			return "", err
-		}
-		b.WriteString(out)
-		i = end
 	}
-	return b.String(), nil
+	if quote != 0 {
+		// The string never closes, so it may be no string at all. Leave it.
+		out.WriteRune(quote)
+		out.WriteString(str.String())
+	}
+	return out.String(), nil
 }
 
 // interpolateString resolves `{expr}` inside a quoted string literal, a

@@ -1006,6 +1006,8 @@ this README rely on them.
   text literal, so `"{nope}"`, `"{1 + 2}"` and the escaped `"\{major}"`
   stay literal in go-styl too; only a string that literally means
   `{major}` while `major` is a variable differs (escape it as `\{major}`).
+  Between quotes in a selector, an at-rule, `calc()` or `url()`
+  (`[type='{t}']`), every group is substituted; Stylus prints it as written.
 - **More places for the same syntax**: `+=` on object keys (`o.n += 1`),
   `x not in list`, postfix conditions after `@extend`, `@width * 2` as a
   function's result.
@@ -1041,7 +1043,9 @@ CSS, go-styl chooses differently on purpose:
 - **A string with its own quote in it prints with the other one.**
   `"it's" + "x"` is `"it'sx"`, and `url(p)` with a `"` in `p` is `url('…')`;
   Stylus prints `'it'sx'`, which is broken CSS. With both quotes in the text,
-  the string keeps its quote and escapes it: `'it\'s "x"'`.
+  the string keeps its quote and escapes it: `'it\'s "x"'`. The same goes for a
+  value put between quotes in a selector or an at-rule: `[a='{s}']` with
+  `s = "it's"` is `[a="it's"]`.
 - **A string cut inside an escape still ends.** `substr('ab\2022', 0, 3)` is
   `'ab\\'`; Stylus prints `'ab\'`, where the backslash escapes the closing
   quote.
