@@ -29,11 +29,11 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-074
+**Next ID:** N-076
 
 ## Open
 
-The upstream suite (`TestUpstreamSuite` in `difftest/`) is at 231 of 339. "Silent"
+The upstream suite (`TestUpstreamSuite` in `difftest/`) is at 237 of 339. "Silent"
 means the sheet compiles without an error to different CSS.
 
 - **N-072** · raised `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax` · value low
@@ -45,13 +45,19 @@ means the sheet compiles without an error to different CSS.
   body, `@extend` of an attribute selector with an escaped comma. Differences
   that are meant to stay should get a note, so the score can be read.
 
-- **N-073** · raised `2026-1230-1513-go-styl-n064-n065-comments-builtins` · value low
-  Quotes on the strings that built-ins return. Stylus quotes the results of
-  `type()`, `unit(n)` and `join()` when they are printed (`p join('-', a b)` is
-  `'a-b'`), and `split()` gives a space list of quoted strings. go-styl prints
-  them bare, and `split()` gives a comma list. Comparisons are the same either
-  way. Matching Stylus would put quotes into sheets written for go-styl that
-  print a `join()`. Whether to switch is the user's call.
+- **N-074** · raised `2026-1230-2328-go-styl-n073-returned-string-quotes` · value low
+  `substr()` and `replace()` of a bare word give a string; Stylus gives a word.
+  It prints the same, but `type()` says `'string'` instead of `'ident'`, and
+  `split('-', replace('x', 'y', x-b))` gives `'y' 'b'` instead of `y b`.
+  `slice()` already gives a word. The catch: `substr(abc, 1) + 10px` works
+  today and would become an error, since go-styl doesn't join a word and a
+  number.
+
+- **N-075** · raised `2026-1230-2328-go-styl-n073-returned-string-quotes` · value low
+  A string that contains its own quote prints as broken CSS: `"it's" + "x"`
+  gives `'it'sx'`, and so do `join()`, `split()` and the path functions with
+  such text. Stylus prints the same. Printing it with `"` when the text has
+  a `'` would fix it, as a deliberate difference.
 
 ## Roadmap
 
@@ -84,6 +90,17 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-073** · raised `2026-1230-1513-go-styl-n064-n065-comments-builtins` · closed 2026-12-30, `2026-1230-2328-go-styl-n073-returned-string-quotes`
+  `join()`, `type()`, `unit(n)` and `split()` return strings that print in
+  single quotes, as in Stylus, and `split()` gives a space list (bare words when
+  it splits a bare word). The user's decision, made after a prototype: the 106
+  sheets in the other projects under `~/projs` compile to the same output.
+  Comparisons, `{…}` interpolation, `s()` and `unquote()` are as before. A sheet
+  that prints a `join()` as CSS now needs `unquote(join(…))`. Joining an empty
+  list still prints nothing.
+  - `quoted` in `internal/builtin/string.go`; `returned_strings_test.go`,
+    `difftest/corpus/returned-strings.styl`. Upstream suite 231 → 237.
 
 - **N-070** · raised `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix` · closed 2026-12-30, `2026-1230-2315-go-styl-n070-required-arguments`
   A missing required argument is an error, as in Stylus: `argument "b" required
