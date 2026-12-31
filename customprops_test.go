@@ -39,8 +39,19 @@ func TestCustomPropertyFromItself(t *testing.T) {
 		{"three", "l = 1px\nm = l 2px\no = foo(m)\nl = o 3px", "--l:var(--o) 3px;--m:1px 2px;--o:foo(var(--m))"},
 		{"an old value that has old values", "l = 1px\nm = l 1\no = m 2\nm = o 3\nl = m 4", "--l:var(--m) 4;--m:var(--o) 3;--o:1px 1 2"},
 
-		// No circle: as before.
+		// Copies. One that comes from the variable itself changes nothing.
 		{"a copy", "l = 1px\nm = l\nl = m 2px", "--l:var(--m) 2px;--m:1px"},
+		{"a copy and back", "l = 1px\nm = l\nl = m", "--l:1px;--m:var(--l)"},
+		{"back to an old value", "l = 1px\nm = l\nl = 5px\nl = m", "--l:1px;--m:var(--l)"},
+		{"of itself", "l = 1px\nl = l", "--l:1px"},
+		{"of itself, through a variable", "l = 1px\nt = l\nl = t", "--l:1px"},
+
+		// Each refers to an old value of the next, so all are written out.
+		{"a swap", "l = 1px\nm = 2px\nt = l\nl = m\nm = t", "--l:2px;--m:1px"},
+		{"a swap in lists", "l = 1px\nm = 2px\nt = l 0\nl = m 0\nm = t", "--l:2px 0;--m:1px 0"},
+		{"a rotation", "l = 1px\nm = 2px\no = 3px\nt = l\nl = m\nm = o\no = t", "--l:2px;--m:3px;--o:1px"},
+
+		// No circle: every reference stays.
 		{"a chain", "l = 1px\nm = l 2px\no = m 3px", "--l:1px;--m:var(--l) 2px;--o:var(--m) 3px"},
 	} {
 		got, err := styl.Compile(c.src+"\n.a\n  p l\n", styl.Options{CustomProperties: []string{"l", "m", "o"}})
@@ -54,6 +65,41 @@ func TestCustomPropertyFromItself(t *testing.T) {
 	}
 }
 
+// An exposed copy of an exposed variable refers to it, so that a theme that changes
+// the one reaches the other (N-090).
+func TestCustomPropertyCopy(t *testing.T) {
+	for _, c := range []struct{ name, src, want string }{
+		{"copy", "l = #00f\nm = l\n.a\n  color m", ":root{--l:#00f;--m:var(--l)}.a{color:var(--m)}"},
+		{"copy of a copy", "l = #00f\nm = l\n$o = m", ":root{--l:#00f;--m:var(--l);--o:var(--m)}"},
+		{"through a variable that isn't exposed", "l = #00f\nt = l\nm = t", ":root{--l:#00f;--m:var(--l)}"},
+		{"through a function", "l = #00f\nf(x)\n  return x\nm = f(l)", ":root{--l:#00f;--m:var(--l)}"},
+		{"an item", "l = #00f\nm = (1px l)[1]", ":root{--l:#00f;--m:var(--l)}"},
+		{"loop variable", "l = #00f\nfor m in 1px l\n  x = 1", ":root{--l:#00f;--m:var(--l)}"},
+
+		// Whatever computes has the value behind all the copies.
+		{"computed", "l = 2px\nm = l\n$o = m\n.a-{$o}\n  width $o * 2\n  p ($o == 2px) typeof($o) 'x' + foo($o)",
+			":root{--l:2px;--m:var(--l);--o:var(--m)}.a-2px{width:4px;p:true 'unit' 'xfoo(2px)'}"},
+		{"changed", "l = 1px 2px\nm = l\npush(m, 3px)", ":root{--l:1px 2px;--m:1px 2px 3px}"},
+	} {
+		got, err := styl.Compile(c.src+"\n", styl.Options{CustomProperties: []string{"l", "m", "$o"}})
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("%s:\ngot  %s\nwant %s", c.name, got, c.want)
+		}
+	}
+
+	got, err := styl.Compile("", styl.Options{
+		Globals:          map[string]any{"accent": "#00f", "link": "accent"},
+		CustomProperties: []string{"accent", "link"},
+	})
+	if want := ":root{--accent:#00f;--link:var(--accent)}"; err != nil || got != want {
+		t.Errorf("globals:\ngot  %s, %v\nwant %s", got, err, want)
+	}
+}
+
 // A reference to an exposed variable follows a later assignment, unlike in
 // Stylus. This is on purpose, so that a theme reaches everything made from a
 // token (N-080).
@@ -61,6 +107,8 @@ func TestCustomPropertyAssignedAgain(t *testing.T) {
 	for _, c := range []struct{ name, src, want string }{
 		{"in another property", "l = #fff\nm = 1px solid l\nl = #000\n.a\n  border m",
 			":root{--l:#000;--m:1px solid var(--l)}.a{border:var(--m)}"},
+		{"in a copy", "l = #fff\nm = l\nl = #000\n.a\n  color m",
+			":root{--l:#000;--m:var(--l)}.a{color:var(--m)}"},
 		{"through a variable that isn't exposed", "l = #fff\nt = 1px solid l\nl = #000\n.a\n  border t",
 			":root{--l:#000}.a{border:1px solid var(--l)}"},
 		{"in a call", "l = #fff\nm = foo(l, 1px)\nl = #000\n.a\n  p m",
@@ -102,6 +150,7 @@ func TestCustomPropertiesNeverCircular(t *testing.T) {
 			form := []string{"%s = %s %s\n", "%s = foo(%s, %s)\n", "%s = foo(%s) %s\n", "%s = %s, foo(bar(%s))\n"}[rnd.Intn(4)]
 			fmt.Fprintf(&src, form, pick(), pick(), pick())
 			fmt.Fprintf(&src, "%s = %s %d\n", pick(), pick(), i)
+			fmt.Fprintf(&src, "%s = %s\n", pick(), pick())
 		}
 		got, err := styl.Compile(src.String(), styl.Options{CustomProperties: names})
 		if err != nil {

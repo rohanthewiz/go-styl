@@ -25,6 +25,8 @@ import (
 //	m = 1px solid l     --m: 1px solid var(--l), which is black
 //	l = #000
 //
+// The same goes for a plain copy: with m = l, --m is var(--l) (N-090, copied).
+//
 // In Stylus m stays white. This differs on purpose (N-080): a default that is
 // overridden further down is the usual reason to assign a token twice, and with
 // #fff written out, a theme that changes --l at runtime would no longer reach m.
@@ -118,7 +120,37 @@ func (ev *evaluator) wrapVar(name string, scope *Scope, v value.Value) value.Val
 	if scope != ev.rootScope || !ev.customProps[name] {
 		return v
 	}
-	return &value.Var{Name: propName(name), Inner: value.Deref(v)}
+	return &value.Var{Name: propName(name), Inner: copied(propName(name), v)}
+}
+
+// copied returns the value for the custom property prop when v is assigned to it.
+// That is v itself, so a copy of another exposed variable refers to it and follows
+// a theme that changes it (N-090):
+//
+//	accent = #00f
+//	link = accent     --link: var(--accent)
+//
+// The exception is a copy that comes from prop's own value. It would refer to
+// itself, so it gets the value that is behind that:
+//
+//	l = 1px
+//	m = l             m ──► l ──► 1px
+//	l = m             l ──► 1px, and not l ──► m ──► l ──► 1px
+//
+// settleProps would break that circle too. Doing it here also means that no name is
+// in a chain of copies twice. So a chain is never longer than the number of exposed
+// variables, however often a loop copies them back and forth, and Deref stays cheap.
+func copied(prop string, v value.Value) value.Value {
+	for next := v; ; {
+		w, ok := next.(*value.Var)
+		if !ok {
+			return v
+		}
+		if w.Name == prop {
+			return w.Inner // prop isn't in there again, see above
+		}
+		next = w.Inner
+	}
 }
 
 // propName is the custom property name of a variable, without the leading
@@ -162,6 +194,14 @@ func (ev *evaluator) customPropsRule() *css.Rule {
 //	m = l 2px     --m: var(--l) 2px   ──►  --m: 1px 2px
 //	l = m 3px     --l: var(--m) 3px        --l: var(--m) 3px
 //
+// All properties in a circle are written out, and not just enough of them to break
+// it. After a swap each one refers to an old value of the other. With only the
+// first written out, the second would follow it, and both would have one value:
+//
+//	t = l         --l: var(--m)   ──►  --l: 2px, the old m
+//	l = m         --m: var(--l)        --m: 1px, the old l
+//	m = t
+//
 // Written-out text can refer to other variables and close another circle, hence
 // the outer loop. It ends because a property is written out once: after that it
 // has no stale references left.
@@ -176,7 +216,7 @@ func (ev *evaluator) settleProps() []*value.Var {
 		w, ok := v.(*value.Var)
 		if !ok || w.Name != propName(name) {
 			// A loop variable of that name, which is bound without wrapVar.
-			w = &value.Var{Name: propName(name), Inner: value.Deref(v)}
+			w = &value.Var{Name: propName(name), Inner: copied(propName(name), v)}
 			ev.rootScope.Set(name, w)
 		}
 		props = append(props, w)
@@ -191,17 +231,23 @@ func (ev *evaluator) settleProps() []*value.Var {
 		return ev.mapVars(w.Inner, writeOut)
 	}
 	settled := map[*value.Var]bool{}
-	for again := true; again; {
-		again = false
+	for {
+		// Find them all before writing any out, as that breaks the circle.
+		var circular []*value.Var
 		for _, w := range props {
 			if !settled[w] && refersToItself(w, final) {
-				// In place, so that what holds this Var sees it too.
-				w.Inner = ev.mapVars(w.Inner, writeOut)
-				settled[w], again = true, true
+				circular = append(circular, w)
 			}
 		}
+		if len(circular) == 0 {
+			return props
+		}
+		for _, w := range circular {
+			// In place, so that what holds this Var sees it too.
+			w.Inner = ev.mapVars(w.Inner, writeOut)
+			settled[w] = true
+		}
 	}
-	return props
 }
 
 // refersToItself reports whether following the references in w's value leads

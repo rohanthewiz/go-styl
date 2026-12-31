@@ -8,7 +8,7 @@ package value
 // concrete also resolves those inside a list or a CSS call.
 type Var struct {
 	Name  string // custom property name, without the "--" prefix
-	Inner Value  // the compile-time value
+	Inner Value  // the compile-time value, or the Var this one is a copy of
 }
 
 func (v *Var) TypeName() string       { return v.Inner.TypeName() }

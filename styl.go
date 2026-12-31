@@ -65,11 +65,13 @@ type Options struct {
 	// Uses that must compute at compile time — arithmetic, comparisons,
 	// built-in function arguments, {interpolation}, and media queries — fall
 	// back to the variable's compile-time value. So does a reference that would
-	// make a property refer to itself, as in `l = l 2px`. Any other reference
-	// follows the last value assigned, also one above that assignment, where
-	// Stylus uses the value at that point. Names are emitted verbatim
-	// after "--", so they should be valid CSS identifiers. A leading '$' is
-	// dropped: list "$brand" to expose $brand as --brand.
+	// make a property refer to itself, as in `l = l 2px`. A listed variable that
+	// is a copy of another refers to it (`link = accent` gives
+	// `--link: var(--accent)`). Any other reference follows the last value
+	// assigned, also one above that assignment, where Stylus uses the value at
+	// that point. Names are emitted verbatim after "--", so they should be valid
+	// CSS identifiers. A leading '$' is dropped: list "$brand" to expose $brand
+	// as --brand.
 	CustomProperties []string
 	// Filename is the source path, used in error messages and to derive BaseDir.
 	Filename string

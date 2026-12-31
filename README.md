@@ -275,10 +275,13 @@ function: with `gap = 8px`, `sum(gap 2px)` is `10px` and `'x' + foo(gap)` is
 `first(gap 2px)` is `var(--gap)`.
 An object prints with the values, `{a: 8px}`, but `obj.a` is `var(--gap)`.
 
+A token that is a copy of another refers to it: with `link = accent`, both exposed,
+`--link` is `var(--accent)`, so a theme only has to change `--accent`.
+
 A token can be assigned again from itself, as in
 `shadow = shadow, 0 0 4px #000`. CSS doesn't allow a custom property that refers
 to itself, so the old value is written out there. The same goes for tokens that
-would refer to each other in a circle.
+would refer to each other in a circle, as after swapping two of them.
 
 Otherwise a custom property has one value, the last one assigned, and every
 reference to it follows, also those above that assignment:
@@ -291,8 +294,7 @@ accent = #f00              // a brand overrides the default
 
 With both exposed, `--outline` is `1px solid var(--accent)`, so red, where Stylus
 gives blue. That way a theme that changes `--accent` changes the outline too. What
-was computed from the old value keeps it (`darken(accent, 20%)`), and so does an
-exposed copy: with `link = accent`, `--link` is `#00f`.
+was computed from the old value keeps it (`darken(accent, 20%)`).
 
 Both options are available on the CLI (`-D name=value`, `-cssvar name`) and
 in the HTTP middleware (`stylserve.Options.Globals` / `.CustomProperties` —
