@@ -29,19 +29,12 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-082
+**Next ID:** N-083
 
 ## Open
 
 The upstream suite (`TestUpstreamSuite` in `difftest/`) is at 296 of 339. The
 others have a note with the reason in `difftest/upstream_known_diffs.txt`.
-
-- **N-077** · raised `2026-1230-2348-go-styl-n076-lone-trailing-backslash` · value low
-  `{…}` inside a quoted attribute selector puts the text between the author's
-  quotes as is, so a quote or a lone last backslash in it breaks the selector:
-  `.c[type='{d}']` with `d = "it's"` gives `.c[type='it's']`. Stylus doesn't
-  interpolate there at all (it prints `{d}`), so this is go-styl's own. Strings
-  in property values are fine (N-075, N-076).
 
 - **N-080** · raised `2026-1231-0839-go-styl-n079-self-referring-properties` · value low
   When an exposed variable (`Options.CustomProperties`) is assigned again, what
@@ -59,6 +52,12 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   `'x' + foo(l)` gives `'xfoo(var(--l))'`. The README says built-ins use the
   compile-time value. The catch: `push()` and the like should keep the items
   live, so this can't be done for all of them alike.
+
+- **N-082** · raised `2026-1231-1154-go-styl-n077-quoted-interpolation` · value low
+  A quoted attribute selector has no escape for a literal `{x}`:
+  `[a='\{x}']` with `x = foo` gives `[a='\foo']`, while `content '\{x}'` stays
+  as written. The same goes for at-rules, `calc()` and `url()`. Stylus prints
+  the braces as written in all of them.
 
 ## Roadmap
 
@@ -91,6 +90,12 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-077** · raised `2026-1230-2348-go-styl-n076-lone-trailing-backslash` · closed 2026-12-31, `2026-1231-1154-go-styl-n077-quoted-interpolation`
+  A value put between quotes in a selector is quoted again, so `[a='{s}']` with
+  `s = "it's"` is `[a="it's"]`. At-rules, `calc()` and `url()` had the same defect
+  and are fixed too.
+  - `interpolateWith` in `internal/eval/m4.go`; `string_quotes_test.go`.
 
 - **N-074** · raised `2026-1230-2328-go-styl-n073-returned-string-quotes` · closed 2026-12-31, `2026-1231-1137-go-styl-n074-computed-words`
   `substr()` and `replace()` of a bare word give a word, as in Stylus. A word that
