@@ -29,7 +29,7 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-089
+**Next ID:** N-090
 
 ## Open
 
@@ -44,6 +44,14 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   is valid, and a theme may rely on it, so this needs a decision first. For
   `:root` alone, `settleProps` could write out every stale reference instead of
   only those in a circle.
+
+- **N-089** · raised `2026-1231-1249-go-styl-n082-n084-n085-n087-n088-braces-objects-nesting` · value low
+  A megabyte of statements inside 250 open braces (`a{a{a{… b: c; b: c; …`) takes
+  0.8 GB and a second to read, in a sandbox too. `bracesToIndent` in
+  `internal/parser/braces.go` writes every statement on a line of its own with its
+  full indentation, which is 500 blanks here, and the text is copied a few times
+  after that. It is bounded by the nesting limit and `MaxSourceBytes`. Handing the
+  depth over next to the text, as `srcPos` does for positions, would avoid it.
 
 ## Roadmap
 
@@ -77,7 +85,7 @@ None.
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
 
-- **N-088** · raised and closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
+- **N-088** · raised and closed 2026-12-31, `2026-1231-1249-go-styl-n082-n084-n085-n087-n088-braces-objects-nesting`
   Source can't overflow the stack or stall the parser. A 1 MB sheet of `((((…` was
   enough to end the process, sandbox or not. Now more than 256 levels of nesting,
   or 10,000 operators in one expression, is an error. The time to read a sheet
@@ -86,20 +94,20 @@ are recorded in the session docs.
   - `internal/parser/limits.go` (new), `statement` in `internal/parser/objects.go`,
     `buildTree` in `internal/parser/parser.go`; `nesting_test.go`.
 
-- **N-087** · raised `2026-1231-1229-go-styl-n083-n086-circular-objects-sandbox-memory` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
+- **N-087** · raised `2026-1231-1229-go-styl-n083-n086-circular-objects-sandbox-memory` · closed 2026-12-31, `2026-1231-1249-go-styl-n082-n084-n085-n087-n088-braces-objects-nesting`
   An object literal can be any item of a value: `c = 1 {z: 1}`, `(1 {z: 1})`,
   `{a: 1} {b: 2}`, `'x' + {z: 1}`, also over several lines and in a function's
   arguments. After a property (`top 1 {z: 1}`) a `{` still opens a block.
   - `isLaterObject` in `internal/parser/objects.go`; `TestObjectInList` in
     `objects_test.go`, `difftest/corpus/object-lists.styl`.
 
-- **N-084** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
+- **N-084** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1249-go-styl-n082-n084-n085-n087-n088-braces-objects-nesting`
   The key of `+cache(l)` has the value of an exposed variable as well as the
   reference, so a block made for its old value isn't used again.
   - `Key` in `internal/value/print.go`; `TestCacheKeyOfExposedVariable` in
     `concrete_test.go`.
 
-- **N-085** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
+- **N-085** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1249-go-styl-n082-n084-n085-n087-n088-braces-objects-nesting`
   An object prints and compares with the values of the exposed variables in it:
   with `l = 1px`, `{a: l}` equals `{a: 1px}` and prints `{a: 1px}`. It is still the
   same object, and `o.a` is still `var(--l)`. `clone()` and a deep `merge()` also
@@ -108,7 +116,7 @@ are recorded in the session docs.
     `CSSCall.Plain`, `cssCall` in `internal/eval/customprops.go`;
     `TestExposedObject` in `concrete_test.go`.
 
-- **N-082** · raised `2026-1231-1154-go-styl-n077-quoted-interpolation` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
+- **N-082** · raised `2026-1231-1154-go-styl-n077-quoted-interpolation` · closed 2026-12-31, `2026-1231-1249-go-styl-n082-n084-n085-n087-n088-braces-objects-nesting`
   `\{x}` is text and no interpolation in selectors, at-rules, `calc()` and `url()`
   as well, and stays as written. Outside quotes that is a deliberate difference:
   Stylus drops the backslash and prints `.a-{x}`, which is no valid selector.
