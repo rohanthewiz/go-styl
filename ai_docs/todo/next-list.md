@@ -29,7 +29,7 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-079
+**Next ID:** N-080
 
 ## Open
 
@@ -51,13 +51,12 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   interpolate there at all (it prints `{d}`), so this is go-styl's own. Strings
   in property values are fine (N-075, N-076).
 
-- **N-078** · raised `2026-1231-0817-go-styl-n072-upstream-suite` · value high
-  CSS's `min()`, `max()` and `clamp()` are computed at compile time although the
-  units can't be compared: `width min(100%, 500px)` gives `100%`, and
-  `clamp(1rem, 2vw + 1rem, 3rem)` gives `clamp(1rem, 3vw, 3rem)`. No error, and the
-  same in Stylus. One local project writes `width unquote("min(620px, 92vw)")`
-  to get around it. A call whose units don't convert into each other could stay
-  as written, like `calc()`.
+- **N-079** · raised `2026-1231-0828-go-styl-n078-css-math-functions` · value low
+  An exposed variable (`Options.CustomProperties`) that is assigned again from
+  itself in a list or an unknown function refers to itself: `l = 1px`, then
+  `l = l 2px` prints `--l: var(--l) 2px`, which is invalid in the browser. In
+  `min()`, `max()` and `clamp()` the old value is written out (N-078,
+  `evaluator.inlined`). `styl migrate` isn't affected.
 
 ## Roadmap
 
@@ -90,6 +89,14 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-078** · raised `2026-1231-0817-go-styl-n072-upstream-suite` · closed 2026-12-31, `2026-1231-0828-go-styl-n078-css-math-functions`
+  `min()`, `max()` and `clamp()` stay in the CSS when their units don't convert
+  into each other, and so does a sum in their arguments. `var()`, `env()` and
+  `calc()` can be arguments, and a `0` gets a unit. Units that do convert are now
+  converted (`min(1cm, 5mm)` is `5mm`). A deliberate difference (README).
+  - `internal/eval/cssmath.go`, `minMax` in `internal/builtin/math.go`;
+    `cssmath_test.go`, `difftest/corpus/css-math.styl`.
 
 - **N-072** · raised `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax` · closed 2026-12-31, `2026-1231-0817-go-styl-n072-upstream-suite`
   The rest of the upstream suite: 237 → 296 of 339, about 14 of them by erasing
