@@ -36,14 +36,6 @@ session's attempt to compile cema's stylesheets with go-styl.
 The upstream suite (`TestUpstreamSuite` in `difftest/`) is at 296 of 339. The
 others have a note with the reason in `difftest/upstream_known_diffs.txt`.
 
-- **N-074** · raised `2026-1230-2328-go-styl-n073-returned-string-quotes` · value low
-  `substr()` and `replace()` of a bare word give a string; Stylus gives a word.
-  It prints the same, but `type()` says `'string'` instead of `'ident'`, and
-  `split('-', replace('x', 'y', x-b))` gives `'y' 'b'` instead of `y b`.
-  `slice()` already gives a word. The catch: `substr(abc, 1) + 10px` works
-  today and would become an error, since go-styl doesn't join a word and a
-  number.
-
 - **N-077** · raised `2026-1230-2348-go-styl-n076-lone-trailing-backslash` · value low
   `{…}` inside a quoted attribute selector puts the text between the author's
   quotes as is, so a quote or a lone last backslash in it breaks the selector:
@@ -99,6 +91,17 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-074** · raised `2026-1230-2328-go-styl-n073-returned-string-quotes` · closed 2026-12-31, `2026-1231-1137-go-styl-n074-computed-words`
+  `substr()` and `replace()` of a bare word give a word, as in Stylus. A word that
+  a built-in made is marked, so `substr(abc, 1) + 10px` still gives `bc10px` while a
+  misspelled `gpa + 10px` stays an error; that goes for `slice()` and `split()`
+  too. An empty one is false, a deliberate difference (README). Changed for
+  existing sheets, all as in Stylus: such a word has `length()` 1, is a color when
+  it spells one, and isn't read as a number without `convert()`.
+  - `Ident.Computed` in `internal/value/value.go`, `sameKind` in
+    `internal/builtin/string.go`, `arith` in `internal/eval/eval.go`;
+    `computed_words_test.go`, `difftest/corpus/computed-words.styl`.
 
 - **N-079** · raised `2026-1231-0828-go-styl-n078-css-math-functions` · closed 2026-12-31, `2026-1231-0839-go-styl-n079-self-referring-properties`
   A custom property never refers to itself. The old value is written out in the
