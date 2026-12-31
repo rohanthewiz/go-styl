@@ -393,9 +393,11 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 		if isCode(v) {
 			return fmt.Errorf("property %q: a function or block is not a CSS value", prop)
 		}
+		text := strings.TrimRight(v.CSS(ev.opts.Pretty), " ") // a null at the end of a list
+		ev.wrote(len(prop) + len(text))
 		ctx.rule.Statements = append(ctx.rule.Statements, &css.Statement{
 			Property:  prop,
-			Value:     strings.TrimRight(v.CSS(ev.opts.Pretty), " "), // a null at the end of a list
+			Value:     text,
 			Important: s.Important,
 			Pos:       css.Pos{Line: s.Line, Col: s.Col, File: ctx.file},
 			ValuePos:  css.Pos{Line: s.ValueLine, Col: s.ValueCol, File: ctx.file},
@@ -453,6 +455,7 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 		if ctx.rule != nil {
 			return fmt.Errorf("@css can't be inside a selector: its text is copied to the output as it stands")
 		}
+		ev.wrote(len(s.Text))
 		*ctx.sink = append(*ctx.sink, &css.RawNode{Text: s.Text})
 		return nil
 	case *ast.BlockSlot:
@@ -502,7 +505,7 @@ func (ev *evaluator) evalRuleSet(rs *ast.RuleSet, ctx *execCtx) error {
 	if err != nil {
 		return err
 	}
-	combined, err := nestSelectors(ctx.stack, ctx.parents, selfs, ev.opts.Pretty)
+	combined, err := ev.nestSelectors(ctx.stack, ctx.parents, selfs, ev.opts.Pretty)
 	if err != nil {
 		return err
 	}
@@ -517,6 +520,7 @@ func (ev *evaluator) evalRuleSet(rs *ast.RuleSet, ctx *execCtx) error {
 		Selectors: combined,
 		Pos:       css.Pos{Line: rs.Line, Col: rs.Col, File: ctx.file},
 	}
+	ev.wrote(2 * len(rule.Selector)) // joined, and one by one
 	*ctx.sink = append(*ctx.sink, rule)
 	ev.rules = append(ev.rules, rule)
 	ev.ext.track(rule, combined, selfs, ev.ext.nodeOf(ctx), false)
@@ -545,12 +549,18 @@ func (ev *evaluator) evalRuleSet(rs *ast.RuleSet, ctx *execCtx) error {
 //	/{'.a, .b'}                   both from the root
 func (ev *evaluator) ruleSelectors(rs *ast.RuleSet, ctx *execCtx) ([]string, error) {
 	selfs := make([]string, 0, len(rs.Selectors))
+	added := 0 // by the prefix and the scope, for the sandbox
 	for _, s := range rs.Selectors {
 		r, err := ev.interpolate(s, ctx.scope)
 		if err != nil {
 			return nil, err
 		}
 		r = unescapeSelector(r)
+		// Either of these can put a long text in many places.
+		added += strings.Count(r, ".")*len(ctx.prefix) + strings.Count(r, "&")*len(ev.scopeSel)
+		if err := ev.roomFor(added); err != nil {
+			return nil, err
+		}
 		if ctx.prefix != "" {
 			r = prefixClasses(r, ctx.prefix)
 		}
@@ -987,10 +997,17 @@ func (ev *evaluator) evalExpr(e ast.Expr, scope *Scope) (value.Value, error) {
 		// are exempt: maxRangeLen already bounds them, and a loop over
 		// 1..65536 (~500 KB rendered) is legitimate — it's what the loop
 		// body does per step that MaxSteps meters.
-		if x.Op == token.DOTDOT || x.Op == token.ELLIPSIS {
-			return ev.evalBinary(x, scope)
+		switch x.Op {
+		case token.DOTDOT, token.ELLIPSIS:
+			v, err := ev.evalBinary(x, scope)
+			if l, ok := v.(*value.List); ok && err == nil {
+				err = ev.made(48 * len(l.Items)) // with the numbers in it
+			}
+			return v, err
+		case token.PLUS, token.PERCENT:
+			return ev.checkMade(ev.evalBinary(x, scope))
 		}
-		return ev.checkValue(ev.evalBinary(x, scope))
+		return ev.checkValue(ev.evalBinary(x, scope)) // `or` gives back an operand
 	case *ast.Ternary:
 		cond, err := ev.evalExpr(x.Cond, scope)
 		if err != nil {
@@ -1009,7 +1026,7 @@ func (ev *evaluator) evalExpr(e ast.Expr, scope *Scope) (value.Value, error) {
 			}
 			items[i] = v
 		}
-		return ev.checkValue(&value.List{Items: items, Comma: x.Comma}, nil)
+		return ev.checkMade(&value.List{Items: items, Comma: x.Comma}, nil)
 	case *ast.Call:
 		return ev.checkValue(ev.evalCall(x, scope))
 	case *ast.Index:
@@ -1048,7 +1065,7 @@ func (ev *evaluator) evalURL(name string, scope *Scope) (value.Value, bool) {
 		return nil, false
 	}
 	v, err := ev.evalExpr(e, scope)
-	if err != nil || ev.checkObjects(true, v) != nil {
+	if err != nil || ev.checkOperands(true, v) != nil {
 		return nil, false
 	}
 	return &value.Ident{Name: "url(" + value.QuoteText(urlText(ev.concrete(v)), '"') + ")"}, true
@@ -1181,7 +1198,7 @@ func (ev *evaluator) evalIndex(ix *ast.Index, scope *Scope) (value.Value, error)
 		if len(out) == 1 {
 			return out[0], nil
 		}
-		return &value.List{Items: out}, nil
+		return &value.List{Items: out}, ev.made(16 * len(out))
 	}
 	return pick(idx)
 }
@@ -1263,7 +1280,7 @@ func (ev *evaluator) evalBinary(b *ast.Binary, scope *Scope) (value.Value, error
 	// all.
 	_, keyTest := r.(*value.Hash)
 	text := b.Op == token.PLUS || b.Op == token.PERCENT || b.Op == token.IN && !keyTest
-	if err := ev.checkObjects(text, l, r); err != nil {
+	if err := ev.checkOperands(text, l, r); err != nil {
 		return nil, err
 	}
 
@@ -1445,7 +1462,7 @@ func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
 	}
 	if !isBuiltinName(c.Name) {
 		if isMathFunc(c.Name) && passed.named == nil { // clamp()
-			return ev.mathCall(c.Name, passed.items), nil
+			return ev.mathCall(c.Name, passed.items)
 		}
 		return ev.literalCall(c, passed)
 	}
@@ -1459,7 +1476,7 @@ func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
 			return nil, err
 		}
 		if keep {
-			return ev.mathCall(c.Name, operands), nil
+			return ev.mathCall(c.Name, operands)
 		}
 	}
 
@@ -1474,21 +1491,22 @@ func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
 	for i, a := range args {
 		args[i] = resolve(a)
 	}
-	if err := ev.checkObjects(!takesObjects[c.Name], args...); err != nil {
+	if err := ev.checkOperands(!takesObjects[c.Name], args...); err != nil {
 		return nil, err
 	}
 
 	// Built-ins that need the evaluator (the call site's selector, scope or
 	// rule; files; options) rather than just their argument values.
 	if fn, ok := ctxBuiltins[c.Name]; ok {
-		return fn(ev, c, args, scope)
+		v, err := fn(ev, c, args, scope)
+		return ev.checkBuiltin(c.Name, v, err)
 	}
 	if builtin.SpreadsLists[c.Name] {
 		args = spreadLists(args)
 	}
 	fn, _ := builtin.Lookup(c.Name)
 	v, err := fn(args)
-	if err != nil {
+	if v, err = ev.checkBuiltin(c.Name, v, err); err != nil {
 		return nil, err
 	}
 	// push/pop/shift/unshift also update the list variable they were given, as
@@ -1514,16 +1532,16 @@ func (ev *evaluator) literalCall(c *ast.Call, args callArgs) (value.Value, error
 		vals[i] = args.items[pos]
 		pos++
 	}
-	if err := ev.checkObjects(true, vals...); err != nil {
+	if err := ev.checkOperands(true, vals...); err != nil {
 		return nil, err
 	}
-	return cssCall(vals, func(vals []value.Value) string {
+	return ev.checkMade(cssCall(vals, func(vals []value.Value) string {
 		parts := make([]string, len(vals))
 		for i, v := range vals {
 			parts[i] = labels[i] + v.CSS(ev.opts.Pretty)
 		}
 		return c.Name + "(" + strings.Join(parts, sep) + ")"
-	}), nil
+	}), nil)
 }
 
 // spreadLists replaces each list among args with its items, so that

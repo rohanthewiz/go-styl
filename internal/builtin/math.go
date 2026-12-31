@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/rohanthewiz/go-styl/internal/value"
 )
@@ -328,6 +329,10 @@ func percentToDecimal(args []value.Value) (value.Value, error) {
 	return args[0], nil
 }
 
+// maxWidth bounds the width that base-convert() pads to. The longest number, in
+// base 2, has 64 digits.
+const maxWidth = 1 << 10
+
 // baseConvert(num, base, [width]) prints num in base, zero-padded to width
 // (default 2), as an unquoted literal: base-convert(255, 16) is ff.
 func baseConvert(args []value.Value) (value.Value, error) {
@@ -352,11 +357,14 @@ func baseConvert(args []value.Value) (value.Value, error) {
 		if err != nil {
 			return nil, err
 		}
+		if w.Num > maxWidth {
+			return nil, fmt.Errorf("base-convert() width must be at most %d, got %v", maxWidth, w.Num)
+		}
 		width = int(w.Num)
 	}
 	s := strconv.FormatInt(int64(n.Num), base)
-	for len(s) < width {
-		s = "0" + s
+	if pad := width - len(s); pad > 0 {
+		s = strings.Repeat("0", pad) + s
 	}
 	return &value.Str{Val: s}, nil
 }

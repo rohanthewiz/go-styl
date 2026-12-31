@@ -353,6 +353,7 @@ func (m *migrator) execInner(stmt ast.Stmt, mc *mctx) error {
 		if mc.ec.rule != nil {
 			return m.ev.execStmtInner(stmt, mc.ec) // for its error
 		}
+		m.ev.wrote(len(s.Text))
 		mc.node.kids = append(mc.node.kids, &mnode{kind: mRaw, head: s.Text})
 		return nil
 	case *ast.BlockSlot:
@@ -382,6 +383,7 @@ func (m *migrator) comment(c *ast.Comment, mc *mctx) {
 	if m.opts.NoComments || m.muted > 0 {
 		return
 	}
+	m.ev.wrote(len(c.Text))
 	mc.node.kids = append(mc.node.kids, &mnode{kind: mComment, head: cssComment(c), src: c, file: mc.ec.file})
 }
 
@@ -757,6 +759,7 @@ func (m *migrator) decl(s *ast.Declaration, mc *mctx) error {
 	// add-property() inside a function in the value lands before the
 	// declaration, as in the evaluator.
 	m.drain(mc)
+	m.ev.wrote(len(prop) + len(val))
 	node := &mnode{kind: mDecl, prop: prop, val: val, important: s.Important}
 	if len(frozen) > 0 {
 		n, first := m.note(ec, s.Line, s.Col, "frozen",
@@ -862,7 +865,7 @@ func (m *migrator) ruleSet(rs *ast.RuleSet, mc *mctx) error {
 	if err != nil {
 		return err
 	}
-	combined, err := nestSelectors(ec.stack, ec.parents, selfs, true)
+	combined, err := m.ev.nestSelectors(ec.stack, ec.parents, selfs, true)
 	if err != nil {
 		return err
 	}
@@ -871,6 +874,7 @@ func (m *migrator) ruleSet(rs *ast.RuleSet, mc *mctx) error {
 	}
 
 	rule := scratchRule(combined)
+	m.ev.wrote(2 * len(rule.Selector)) // joined, and one by one
 	m.ev.ext.track(rule, combined, selfs, m.ev.ext.nodeOf(ec), false)
 	node := &mnode{kind: mRule, ext: m.ev.ext.byRule[rule]}
 	m.rules = append(m.rules, node)
@@ -1297,6 +1301,7 @@ func (m *migrator) atRule(s *ast.AtRule, mc *mctx) error {
 	if err != nil {
 		return err
 	}
+	m.ev.wrote(len(s.Name) + len(params))
 	head := func(p string) string {
 		if p == "" {
 			return "@" + s.Name

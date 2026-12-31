@@ -24,7 +24,7 @@ func (ev *evaluator) interpolate(s string, scope *Scope) (string, error) {
 	if !strings.Contains(s, "{") {
 		return s, nil
 	}
-	return interpolateWith(s, func(src string) (string, error) { return ev.evalString(src, scope) })
+	return ev.interpolateWith(s, func(src string) (string, error) { return ev.evalString(src, scope) })
 }
 
 // interpolateName is interpolate for a property's name. A list gives its first
@@ -36,7 +36,7 @@ func (ev *evaluator) interpolateName(s string, scope *Scope) (string, error) {
 	if !strings.Contains(s, "{") {
 		return s, nil
 	}
-	return interpolateWith(s, func(src string) (string, error) {
+	return ev.interpolateWith(s, func(src string) (string, error) {
 		v, err := ev.evalSource(src, scope)
 		if err != nil {
 			return "", err
@@ -59,12 +59,13 @@ func (ev *evaluator) interpolateName(s string, scope *Scope) (string, error) {
 // Only the quotes in s itself open and close strings, not those in a value, so
 // `[a={d}]` with d = "'x'" is `[a='x']`. A string without a group comes out as
 // it was written, since QuoteText only changes text that needs it.
-func interpolateWith(s string, eval func(src string) (string, error)) (string, error) {
+func (ev *evaluator) interpolateWith(s string, eval func(src string) (string, error)) (string, error) {
 	runes := []rune(s)
 	var out, str strings.Builder // the result, and the text of the open string
 	cur := &out                  // where text goes: &str inside a string
 	var quote rune               // the open string's quote, 0 outside one
 	literal := false             // set after an unmatched `{`: no more groups
+	size := 0                    // of the text put in, for the sandbox
 	for i := 0; i < len(runes); i++ {
 		switch c := runes[i]; {
 		case c == '\\' && i+1 < len(runes) && runes[i+1] != '{':
@@ -92,6 +93,10 @@ func interpolateWith(s string, eval func(src string) (string, error)) (string, e
 			if err != nil {
 				return "", err
 			}
+			size += len(text)
+			if err := ev.checkText(size); err != nil {
+				return "", err
+			}
 			cur.WriteString(text)
 			i = end
 		default:
@@ -103,7 +108,7 @@ func interpolateWith(s string, eval func(src string) (string, error)) (string, e
 		out.WriteRune(quote)
 		out.WriteString(str.String())
 	}
-	return out.String(), nil
+	return out.String(), ev.made(out.Len())
 }
 
 // interpolateString resolves `{expr}` inside a quoted string literal, a
@@ -157,9 +162,12 @@ func (ev *evaluator) interpolateString(s string, scope *Scope) (string, error) {
 			return "", err
 		}
 		b.WriteString(out)
+		if err := ev.checkText(b.Len()); err != nil {
+			return "", err
+		}
 		i = end
 	}
-	return b.String(), nil
+	return b.String(), ev.made(b.Len())
 }
 
 // evalString parses and evaluates a single expression from raw source, returning
@@ -248,6 +256,7 @@ func (ev *evaluator) evalImport(s *ast.Import, ctx *execCtx) error {
 		if s.Once && !ev.firstLiteral(s.Path, ctx.dir) {
 			return nil
 		}
+		ev.wrote(len(s.Path))
 		*ctx.sink = append(*ctx.sink, &css.RawNode{Text: importStmt(s.Path)})
 		return nil
 	}

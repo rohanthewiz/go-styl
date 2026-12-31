@@ -3,8 +3,10 @@ package styl_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -332,5 +334,107 @@ func TestSandboxFiles(t *testing.T) {
 		Sandbox: &styl.Sandbox{AllowImport: func(p string) bool { return strings.HasPrefix(p, "shared/") }}})
 	if err != nil || out != ".a{p:fine}" {
 		t.Errorf("allowed file: got %q, %v", out, err)
+	}
+}
+
+// TestSandboxMemory: a sheet can't fill the memory with values or rules that are
+// each within the limits, or in one step before the result is looked at. Without the
+// totals and the checks beforehand most of these took from 1 to 16 GB (N-086).
+func TestSandboxMemory(t *testing.T) {
+	const long = "s = 'xxxxxxxxxxxxxxxx'\nfor i in 1..13\n  s = s + s\n" // 128 KB
+	many := func(s, sep string) string { return strings.TrimSuffix(strings.Repeat(s+sep, 3000), sep) }
+	numbered := func(format, sep string) string {
+		parts := make([]string, 3000)
+		for i := range parts {
+			parts[i] = fmt.Sprintf(format, i)
+		}
+		return strings.Join(parts, sep)
+	}
+	nested := func(levels int, sel string) string {
+		b := ".aaaaaaaa\n"
+		for i := range levels {
+			b += strings.Repeat("  ", i+1) + sel + "\n"
+		}
+		return b + strings.Repeat("  ", levels+1) + "p 1\n"
+	}
+	const (
+		value  = "value exceeds"
+		values = "all values together"
+		output = "output exceeds"
+	)
+	for _, c := range []struct{ name, src, wantMsg string }{
+		// Many operands at once.
+		{"arguments of an unknown function", long + "x = foo(" + many("s", ", ") + ")\n", value},
+		{"arguments of clamp()", long + "v = foo(s)\nx = clamp(" + many("v", ", ") + ")\n", value},
+		{"operands in min()", "x = min(" + many("1vw + 1px", " + ") + ", foo(1))\n", ""},
+		{"join()", long + "x = join('', " + many("s", ", ") + ")\n", value},
+		{"s()", long + "x = s('" + many("%s", "") + "', " + many("s", ", ") + ")\n", value},
+		{"format operator", long + "x = '" + many("%s", "") + "' % (" + many("s", " ") + ")\n", value},
+		{"selector()", long + "x = selector(" + many("s", ", ") + ")\n", value},
+		{"+cache()", long + ".a\n  +cache(" + many("s", ", ") + ")\n    p 1\n", value},
+		{"replace()", long + "x = replace('x', s, s)\n", value},
+		{"base-convert()", "x = base-convert(1, 2, 2000000000)\n", "width must be at most"},
+
+		// Interpolation, wherever it can be.
+		{"string", long + "x = '" + many("{s}", "") + "'\n", value},
+		{"string, doubling", "s = 'ab'\nfor i in 1..40\n  s = '{s}{s}'\n", value},
+		{"word", long + "x = a-" + many("{s}", "") + "\n", value},
+		{"selector", long + "." + many("{s}", "") + "\n  p 1\n", value},
+		{"property", long + ".a\n  " + many("{s}", "") + " 1\n", value},
+		{"@media", long + "@media " + many("{s}", "") + "\n  .a\n    p 1\n", value},
+		{"@media, variables", long + "@media " + many("s", ", ") + "\n  .a\n    p 1\n", value},
+		{"@media, features", long + "@media " + many("(s)", " and ") + "\n  .a\n    p 1\n", value},
+
+		// Values that are kept.
+		{"variables", long + "for i in 1..5000\n  define('v' + i, s + i)\n", values},
+		{"keys", long + "o = {}\nfor i in 1..5000\n  o[s + i] = 1\n", values},
+		{"interpolated strings", long + "for i in 1..5000\n  define('v' + i, '{s}')\n", values},
+		{"results of built-ins", long + "for i in 1..5000\n  define('v' + i, uppercase(s))\n", values},
+		{"ranges", "for i in 1..5000\n  define('v' + i, 1..65536)\n", values},
+		{"parts of a range", "r = 1..65536\nfor i in 1..5000\n  define('v' + i, r[r])\n", values},
+
+		// Rules, in many statements or in one.
+		{"declarations", long + ".a\n  for i in 1..5000\n    p s\n", output},
+		{"declarations that aren't printed", long + "for i in 1..5000\n  $a{i}\n    p s\n", output},
+		{"add-property()", long + ".a\n  for i in 1..5000\n    add-property('p', s)\n", output},
+		{"selectors", long + "for i in 1..5000\n  .{s}\n    p 1\n", output},
+		{"at-rules", long + "for i in 1..5000\n  @foo {s}\n", output},
+		{"@keyframes", long + "for i in 1..5000\n  @keyframes {s}\n    from\n      p 1\n", output},
+		{"comments", "for i in 1..60000\n  /*! " + many("a long comment", " ") + " */\n  .a\n    p 1\n", output},
+		{"@css", "for i in 1..60000\n  @css {\n" + many("a long text", " ") + "\n  }\n", output},
+		{"selectors below a long one", long + ".{s}\n  " + numbered(".b%d", ",\n  ") + "\n    p 1\n", output},
+		{"nested references", nested(28, "&&"), output},
+		{"nested references to a level", nested(28, "^[0]&&"), output},
+		{"prefix-classes()", long + "+prefix-classes(s)\n  " + numbered(".b%d", ",\n  ") + "\n    p 1\n", output},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			compile := func(src string, opts styl.Options) error {
+				_, err := styl.Compile(src, opts)
+				return err
+			}
+			migrate := func(src string, opts styl.Options) error {
+				_, err := styl.Migrate(src, opts, styl.MigrateOptions{})
+				return err
+			}
+			for name, run := range map[string]func(string, styl.Options) error{"Compile": compile, "Migrate": migrate} {
+				if name == "Migrate" && (c.name == "+cache()" || c.name == "comments") {
+					continue // it runs the block each time, and writes a comment in a loop once
+				}
+				var before, after runtime.MemStats
+				runtime.ReadMemStats(&before)
+				// No clock, so that a slow machine gives the same error.
+				err := run(c.src, styl.Options{Sandbox: &styl.Sandbox{Timeout: -1}})
+				runtime.ReadMemStats(&after)
+				switch {
+				case c.wantMsg == "" && err != nil:
+					t.Errorf("%s: %v", name, err)
+				case c.wantMsg != "" && (err == nil || !strings.Contains(err.Error(), c.wantMsg)):
+					t.Errorf("%s: got error %.200v, want %q", name, err, c.wantMsg)
+				}
+				if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 1000 {
+					t.Errorf("%s: allocated %d MB", name, mb)
+				}
+			}
+		})
 	}
 }

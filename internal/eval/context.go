@@ -146,7 +146,7 @@ func biSelector(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) (value
 	for _, lvl := range levels {
 		selfs := parser.SplitSelectors(lvl)
 		var err error
-		if sels, err = nestSelectors(stack, sels, selfs, ev.opts.Pretty); err != nil {
+		if sels, err = ev.nestSelectors(stack, sels, selfs, ev.opts.Pretty); err != nil {
 			return nil, err
 		}
 		stack = append(stack[:len(stack):len(stack)], selfs)
@@ -340,9 +340,11 @@ func biAddProperty(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) (va
 	if rule == nil {
 		return nil, fmt.Errorf("add-property() must be used inside a selector")
 	}
+	text := args[1].CSS(ev.opts.Pretty)
+	ev.wrote(len(name) + len(text))
 	rule.Statements = append(rule.Statements, &css.Statement{
 		Property: name,
-		Value:    args[1].CSS(ev.opts.Pretty),
+		Value:    text,
 		Pos:      rule.Pos,
 	})
 	site.noteProp(name, args[1], nil)
@@ -503,6 +505,9 @@ func (ev *evaluator) evalBlockMixinCall(s *ast.MixinCall, cl *Closure, ctx *exec
 func (ev *evaluator) evalCache(s *ast.MixinCall, ctx *execCtx) error {
 	args, err := ev.mixinArgs(s, ctx.scope)
 	if err != nil {
+		return err
+	}
+	if err := ev.checkOperands(true, args.items...); err != nil {
 		return err
 	}
 	key := ctx.media + "\x00" + ctx.mixin

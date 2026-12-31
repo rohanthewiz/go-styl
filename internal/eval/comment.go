@@ -49,6 +49,7 @@ func (ev *evaluator) evalComment(c *ast.Comment, ctx *execCtx) {
 	if important {
 		out.Text = "/*" + strings.TrimPrefix(out.Text, "/*!")
 	}
+	ev.wrote(len(out.Text))
 	if inBlock {
 		_, out.Trailing = next.(*ast.Declaration)
 		out.Trailing = out.Trailing && c.Inline && !strings.Contains(out.Text, "\n")

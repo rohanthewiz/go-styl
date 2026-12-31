@@ -315,7 +315,10 @@ if errors.Is(err, styl.ErrLimit) {
 | `MaxImports` | 256 | import fan-out |
 | `MaxOutputBytes` | 4 MiB (incl. `@extend` grafts) | small sheets that render huge |
 
-`0` means the default, a negative value means unlimited. `warn()` goes to
+`0` means the default, a negative value means unlimited. Two of them also
+bound the memory of a compile: all values together may take 1024 times
+`MaxValueBytes` (256 MiB), and all rules, printed or not, 16 times
+`MaxOutputBytes` (64 MiB). `warn()` goes to
 `Options.Warn` or is dropped — never to the host's stderr. The sandbox adds
 to limits every compile has (call depth 256, 16384 selectors per rule,
 ranges of 65536). Every entry point honors it (`Compile`, `Build`,

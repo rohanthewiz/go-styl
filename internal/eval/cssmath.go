@@ -81,7 +81,7 @@ func (ev *evaluator) evalMathExpr(e ast.Expr, scope *Scope) (value.Value, error)
 		}
 		if isCSSMath(v) {
 			// CSS has no minus sign for a call or parentheses.
-			return ev.mathOp(token.STAR, &value.Number{Num: -1}, v), nil
+			return ev.checkMade(ev.mathOp(token.STAR, &value.Number{Num: -1}, v), nil)
 		}
 		return ev.evalExpr(&ast.Unary{Op: x.Op, X: &ast.Const{Value: v}}, scope)
 
@@ -98,7 +98,7 @@ func (ev *evaluator) evalMathExpr(e ast.Expr, scope *Scope) (value.Value, error)
 			return nil, err
 		}
 		if keepOp(x.Op, l, r) {
-			return ev.mathOp(x.Op, l, r), nil
+			return ev.checkMade(ev.mathOp(x.Op, l, r), nil)
 		}
 		// Everything else is ordinary arithmetic. The operands are passed on as
 		// values, since evaluating them again could repeat a side effect.
@@ -189,19 +189,22 @@ func (ev *evaluator) mathText(v value.Value, unit string) string {
 // mathCall writes a call of a math function as CSS. An exposed variable
 // (Options.CustomProperties) prints as var(--name). Where that is invalid, in a
 // query or a selector, concrete writes the call again with its value.
-func (ev *evaluator) mathCall(name string, args []value.Value) value.Value {
+func (ev *evaluator) mathCall(name string, args []value.Value) (value.Value, error) {
+	if err := ev.checkOperands(true, args...); err != nil {
+		return nil, err
+	}
 	sep := ","
 	if ev.opts.Pretty {
 		sep = ", "
 	}
-	return cssCall(args, func(args []value.Value) string {
+	return ev.checkMade(cssCall(args, func(args []value.Value) string {
 		unit := firstUnit(args...)
 		parts := make([]string, len(args))
 		for i, a := range args {
 			parts[i] = ev.mathText(a, unit)
 		}
 		return name + "(" + strings.Join(parts, sep) + ")"
-	})
+	}), nil)
 }
 
 // keepMinMax decides whether a min() or max() has to stay in the CSS, and

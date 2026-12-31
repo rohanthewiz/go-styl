@@ -162,6 +162,9 @@ func substr(args []value.Value) (value.Value, error) {
 	return sameKind(args[0], string(runes[start:end])), nil
 }
 
+// maxReplaced bounds the text that one replace() puts in.
+const maxReplaced = 64 << 20
+
 // replace(pattern, replacement, val) replaces every occurrence of pattern in
 // val. The result is what val was, whatever the other two are: a word stays a
 // word.
@@ -172,6 +175,11 @@ func replace(args []value.Value) (value.Value, error) {
 	s := strVal(args[2])
 	old := strVal(args[0])
 	with := strVal(args[1])
+	// A long text in many places can be more than fits in memory, and it is made
+	// in one step, before a Sandbox can look at the result.
+	if n := strings.Count(s, old); len(with) > 0 && n > maxReplaced/len(with) {
+		return nil, fmt.Errorf("replace() would put in more than %d bytes", maxReplaced)
+	}
 	return sameKind(args[2], strings.ReplaceAll(s, old, with)), nil
 }
 

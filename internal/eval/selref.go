@@ -44,11 +44,33 @@ func anySelectorRef(sels []string) bool {
 
 // nestSelectors compiles the selectors written at a new level (selfs) below the
 // levels of stack, whose compiled selectors are parents.
-func nestSelectors(stack [][]string, parents, selfs []string, pretty bool) ([]string, error) {
-	if !anySelectorRef(selfs) {
-		return combineSelectors(parents, selfs, pretty), nil
+//
+// Each parent goes into each selector, once for every `&` in it. In a sandbox the
+// text is measured before it is made, as a few levels of `&&` are enough to fill
+// the memory.
+func (ev *evaluator) nestSelectors(stack [][]string, parents, selfs []string, pretty bool) ([]string, error) {
+	if anySelectorRef(selfs) {
+		return ev.compileStack(append(stack[:len(stack):len(stack)], selfs), pretty)
 	}
-	return compileStack(append(stack[:len(stack):len(stack)], selfs), pretty)
+	if ev.opts.Sandbox != nil {
+		size, parentSize := 0, textSize(parents)
+		for _, s := range selfs {
+			size += len(s)*len(parents) + max(1, strings.Count(s, "&"))*parentSize
+		}
+		if err := ev.roomFor(size); err != nil {
+			return nil, err
+		}
+	}
+	return combineSelectors(parents, selfs, pretty), nil
+}
+
+// textSize is the length of all of texts together.
+func textSize(texts []string) int {
+	n := 0
+	for _, s := range texts {
+		n += len(s)
+	}
+	return n
 }
 
 // selPath is one way through the levels: the selector picked at each, as
@@ -64,18 +86,28 @@ func (p selPath) last() string {
 
 // compileStack compiles nested selector lists from the outside in. A reference
 // to a level that isn't there drops the selector, as in Stylus.
-func compileStack(levels [][]string, pretty bool) ([]string, error) {
+func (ev *evaluator) compileStack(levels [][]string, pretty bool) ([]string, error) {
 	paths := []selPath{{}}
+	size := 0
 	for _, level := range levels {
 		// The new level varies slowest, as in combineSelectors.
 		next := make([]selPath, 0, len(level)*len(paths))
 		for _, sel := range level {
 			for _, p := range paths {
 				written := append(p.written[:len(p.written):len(p.written)], sel)
+				if ev.opts.Sandbox != nil {
+					// A reference puts in what a level came to, and a range what is
+					// written at several, so none is longer than all of them.
+					refs := 1 + strings.Count(sel, "&") + strings.Count(sel, "^[")
+					if err := ev.roomFor(size + len(sel) + refs*(textSize(p.compiled)+textSize(p.written))); err != nil {
+						return nil, err
+					}
+				}
 				full, ok := p.nest(sel, written, pretty)
 				if !ok {
 					full = ""
 				}
+				size += len(full)
 				next = append(next, selPath{written, append(p.compiled[:len(p.compiled):len(p.compiled)], full)})
 			}
 		}

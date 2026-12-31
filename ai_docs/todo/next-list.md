@@ -64,14 +64,6 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   `concrete` leaves objects alone because they are shared by reference. An object
   can contain itself (N-083), so this walk needs a guard as well.
 
-- **N-086** · raised `2026-1231-1221-go-styl-n083-n086-circular-objects-sandbox-memory` · value medium
-  In a `Sandbox`, text can take gigabytes before a limit looks at it. Repeating
-  one 128 KB string in 20,000 declarations allocates 16 GB before `MaxOutputBytes`
-  is checked, as that happens at the end (`checkOutput` in
-  `internal/eval/sandbox.go`). The same goes for one long argument many times over,
-  `foo(s, s, s, …)` or `join('', s, s, …)`, and for `'{s}{s}{s}…'`:
-  `checkValue` sees the result, not the operands.
-
 - **N-087** · raised `2026-1231-1221-go-styl-n083-n086-circular-objects-sandbox-memory` · value low
   An object literal after another item of a list isn't read as one: `c = 1 {z: 1}`
   prints `c = 1{z:1}` into the CSS, without an error, and `c = (1 {z: 1})` is a
@@ -109,6 +101,17 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-086** · raised and closed 2026-12-31, `2026-1231-1221-go-styl-n083-n086-circular-objects-sandbox-memory`
+  A `Sandbox` bounds the memory of a compile. All values together may take 1024
+  times `MaxValueBytes`, and all rules 16 times `MaxOutputBytes`; both are counted
+  as they are made. Where one step can multiply text (arguments, interpolation,
+  nested selectors), it is measured first. Of 59 hostile sheets the worst took
+  16 GB; now it is 1.3 GB allocated in all and 0.5 GB in use. Also without a
+  sandbox: `replace()` puts in at most 64 MB, and `base-convert()` pads to at most
+  1024 digits (a width of 2e9 never came back).
+  - `made`, `wrote`, `roomFor` and `checkOperands` in `internal/eval/sandbox.go`;
+    `TestSandboxMemory` in `sandbox_test.go`.
 
 - **N-083** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1221-go-styl-n083-n086-circular-objects-sandbox-memory`
   An object that contains itself no longer ends the process: it prints

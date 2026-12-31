@@ -134,7 +134,7 @@ func (ev *evaluator) assignTo(target ast.Expr, scope *Scope, set func(old value.
 			}
 			items[i] = v
 		}
-		return ev.checkValue(&value.List{Items: items, Comma: comma}, nil)
+		return ev.checkMade(&value.List{Items: items, Comma: comma}, nil)
 	})
 }
 

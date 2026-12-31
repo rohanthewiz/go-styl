@@ -33,6 +33,9 @@ var ErrLimit = eval.ErrLimit
 //   - MaxValueBytes bounds any computed value, which stops doubling bombs
 //     (s = s + s in a loop) in the ~20 steps they need to exhaust memory.
 //   - MaxSourceBytes, MaxImports and MaxOutputBytes bound input and output.
+//   - Two of these also bound the memory: all values together may
+//     take 1024 times MaxValueBytes, and all rules before they are rendered 16
+//     times MaxOutputBytes. With the defaults that is 256 MiB and 64 MiB.
 //   - warn() output goes to Options.Warn when set and is otherwise dropped,
 //     never to the host's stderr.
 //
@@ -66,10 +69,11 @@ type Sandbox struct {
 	MaxSourceBytes int
 	// MaxImports bounds the number of .styl files imported. Default 256.
 	MaxImports int
-	// MaxValueBytes bounds the rendered size of any single computed value.
-	// Default 256 KiB.
+	// MaxValueBytes bounds the rendered size of any single computed value, and
+	// so the memory for all of them (see above). Default 256 KiB.
 	MaxValueBytes int
-	// MaxOutputBytes bounds the generated CSS. Default 4 MiB.
+	// MaxOutputBytes bounds the generated CSS, and so the memory for the rules
+	// (see above). Default 4 MiB.
 	MaxOutputBytes int
 }
 

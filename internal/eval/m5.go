@@ -28,6 +28,8 @@ func (ev *evaluator) evalAtRule(s *ast.AtRule, ctx *execCtx) error {
 		header += " " + params
 	}
 
+	ev.wrote(len(header))
+
 	pos := css.Pos{Line: s.Line, Col: s.Col, File: ctx.file}
 
 	if s.Body == nil {
@@ -181,6 +183,7 @@ func (ev *evaluator) evalAtNested(name, params string, body []ast.Stmt, ctx *exe
 		query, out, never := ctx.at.placeMedia(params, ctx.sink)
 		if !never {
 			atr.Header = ev.compactAtHeader(header(query))
+			ev.wrote(len(atr.Header))
 			*out = append(*out, atr)
 		}
 		// A body that no medium matches still runs, for the variables and
@@ -193,6 +196,7 @@ func (ev *evaluator) evalAtNested(name, params string, body []ast.Stmt, ctx *exe
 	}
 	if len(ctx.parents) > 0 {
 		rule := &css.Rule{Selector: joinSelectors(ctx.parents, ev.opts.Pretty), Selectors: ctx.parents, Pos: pos}
+		ev.wrote(len(rule.Selector))
 		*child.sink = append(*child.sink, rule)
 		ev.rules = append(ev.rules, rule)
 		parent := ev.ext.nodeOf(ctx)

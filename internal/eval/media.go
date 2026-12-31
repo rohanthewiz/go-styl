@@ -33,7 +33,10 @@ import (
 func (ev *evaluator) atParams(name, params string, scope *Scope) (string, error) {
 	switch name {
 	case "media":
-		params = ev.expandQueryVars(strings.ReplaceAll(params, "&&", "and"), scope)
+		var err error
+		if params, err = ev.expandQueryVars(strings.ReplaceAll(params, "&&", "and"), scope); err != nil {
+			return "", err
+		}
 	case "supports":
 		pre, cond := "", params
 		if rest, ok := strings.CutPrefix(cond, "not "); ok {
@@ -64,9 +67,9 @@ var queryWords = map[string]bool{
 // Stylus only does this for a lone query. go-styl also does it for each query
 // of a comma list and in front of `and`, where Stylus prints the variable's
 // name.
-func (ev *evaluator) expandQueryVars(params string, scope *Scope) string {
+func (ev *evaluator) expandQueryVars(params string, scope *Scope) (string, error) {
 	parts := parser.SplitSelectors(params)
-	changed := false
+	changed, size := false, 0
 	for i, part := range parts {
 		// The word that can be a type: the first, or the one after not/only.
 		pre, rest := "", part
@@ -82,12 +85,16 @@ func (ev *evaluator) expandQueryVars(params string, scope *Scope) string {
 		if text, ok := ev.queryText(word, scope); ok {
 			parts[i] = pre + text + rest[len(word):]
 			changed = true
+			size += len(text)
+			if err := ev.checkText(size); err != nil {
+				return "", err
+			}
 		}
 	}
 	if !changed {
-		return params
+		return params, nil
 	}
-	return strings.Join(parts, ", ")
+	return strings.Join(parts, ", "), nil
 }
 
 // firstWord returns the leading run of s up to a blank outside brackets, or ""
@@ -169,6 +176,9 @@ func (ev *evaluator) evalFeatures(params string, scope *Scope) (string, error) {
 			}
 		}
 		b.WriteString("(" + strings.TrimSpace(inner) + ")")
+		if err := ev.checkText(b.Len()); err != nil {
+			return "", err
+		}
 		i = end
 	}
 	return b.String(), nil
