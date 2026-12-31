@@ -39,7 +39,8 @@ var ErrLimit = eval.ErrLimit
 //   - warn() output goes to Options.Warn when set and is otherwise dropped,
 //     never to the host's stderr.
 //
-// These add to the limits every compile already has (call depth 256,
+// These add to the limits every compile already has (call depth 256, 256 levels
+// of nested blocks or brackets, 10,000 operators in one expression,
 // 16384 selectors per rule, ranges of at most 65536 items), and
 // JavaScript plugins (use()) are never supported. Checks are cooperative —
 // no goroutine is started or killed — so a limit trips within one statement

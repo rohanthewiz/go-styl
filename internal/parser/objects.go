@@ -2,6 +2,7 @@ package parser
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -23,9 +24,9 @@ import (
 //     line numbers don't shift.
 //
 //   - the brace-syntax scanner (scanStructural) treats a literal's braces as
-//     text rather than a block (isObjectBrace).
+//     text rather than a block.
 //
-// An object literal is recognized by what precedes its `{` on the same line:
+// An object literal is recognized by what precedes its `{` in the statement:
 // an assignment (`x = {`, `x ?= {`), an argument position (`f({` or
 // `f(a, {`), or `return {`. No block brace or interpolation can follow those,
 // since a selector never ends in `=`, `(` or `,` right before its block, and an
@@ -34,7 +35,7 @@ import (
 //
 // One can also be a later item of a value: `c = 1 {z: 1}`, `f(a {z: 1})`. The text
 // right before it says nothing then, so that depends on the statement it is in
-// (isLaterObject).
+// (statement.laterObject).
 
 // joinObjectLiterals folds each multi-line object literal onto one line.
 // Sources without an object opener followed by a newline are returned as-is.
@@ -51,8 +52,8 @@ func joinObjectLiterals(src string) string {
 	runes, changed := foldCode(runes)
 	var b strings.Builder
 	pending := 0 // newlines removed from the current line, re-emitted at its end
-	brackets, parens := 0, 0
-	lineStart, stmtStart := 0, 0
+	brackets := 0
+	var stmt statement
 
 	for i := 0; i < len(runes); i++ {
 		c := runes[i]
@@ -68,18 +69,15 @@ func joinObjectLiterals(src string) string {
 			if brackets > 0 {
 				brackets--
 			}
-		case c == '(':
-			parens++
-		case c == ')':
-			if parens > 0 {
-				parens--
-			}
+		case c == '(' || c == ')':
+			stmt.paren(c)
 		case c == '\n':
 			b.WriteRune('\n')
 			b.WriteString(strings.Repeat("\n", pending))
-			pending, brackets, parens, lineStart, stmtStart = 0, 0, 0, i+1, i+1
+			pending, brackets = 0, 0
+			stmt.begin(i + 1)
 			continue
-		case c == '{' && brackets == 0 && (objectOpener(runes[lineStart:i]) || isLaterObject(runes, stmtStart, i, parens)):
+		case c == '{' && brackets == 0 && stmt.opensObject(runes, i):
 			end := matchObjectBrace(runes, i)
 			if end < 0 {
 				break
@@ -95,8 +93,8 @@ func joinObjectLiterals(src string) string {
 			b.WriteString(body)
 			i = end
 			continue
-		case c == '{' || c == '}' || c == ';' && parens == 0:
-			parens, stmtStart = 0, i+1
+		case c == '{' || c == '}' || c == ';' && stmt.parens == 0:
+			stmt.begin(i + 1)
 		}
 		b.WriteRune(c)
 	}
@@ -117,23 +115,80 @@ func foldLines(body string) string {
 	return strings.Join(lines, ", ")
 }
 
-// objectOpener reports whether the text before a `{` on its line (prefix)
+// statement is where a forward scan is: what it knows of the statement around the
+// cursor, which tells whether a `{` there begins an object. The scans go over
+// strings and comments, so that none of their characters count.
+//
+// Everything is about the statement and not the line it is on. Minified CSS is one
+// long line, and looking back over all of it for every `{` took minutes for a large
+// file.
+type statement struct {
+	start  int  // index of its first character
+	parens int  // open parentheses, on this line
+	value  int8 // whether it goes on with a value: 1 or -1, 0 when not looked at yet
+}
+
+// begin moves on to the statement that starts at index at.
+func (s *statement) begin(at int) { *s = statement{start: at} }
+
+// paren counts a parenthesis.
+func (s *statement) paren(c rune) {
+	if c == '(' {
+		s.parens++
+	} else if s.parens > 0 {
+		s.parens--
+	}
+}
+
+// opensObject reports whether the `{` at open begins an object literal.
+func (s *statement) opensObject(runes []rune, open int) bool {
+	return objectOpener(runes[s.start:open]) || s.laterObject(runes, open)
+}
+
+// objectOpener reports whether the text before a `{` in its statement (prefix)
 // places the brace in value position: after `=`, `(` or `,`, after the `?` or
 // `:` of a ternary, or after the `return` keyword.
 func objectOpener(prefix []rune) bool {
-	s := strings.TrimRight(string(prefix), " \t")
-	if s == "" {
+	end := len(prefix)
+	for end > 0 && isSpace(prefix[end-1]) {
+		end--
+	}
+	if end == 0 {
 		return false
 	}
-	switch s[len(s)-1] {
+	switch prefix[end-1] {
 	case '=', '(', ',', '?':
 		return true
 	case ':':
 		// The second branch of a ternary, not `prop: {`.
-		return strings.Contains(s, "?")
+		return slices.Contains(prefix, '?')
+	case 'n':
+		return startsWithReturn(prefix[:end]) && end-indentation(prefix) == len("return")
 	}
-	t := strings.TrimSpace(s)
-	return t == "return"
+	return false
+}
+
+// indentation is the number of blanks that text starts with.
+func indentation(text []rune) int {
+	n := 0
+	for n < len(text) && isSpace(text[n]) {
+		n++
+	}
+	return n
+}
+
+func startsWithReturn(stmt []rune) bool {
+	stmt = stmt[indentation(stmt):]
+	const word = "return"
+	if len(stmt) < len(word) {
+		return false
+	}
+	for i, c := range word {
+		if stmt[i] != c {
+			return false
+		}
+	}
+	return true
 }
 
 // valueStatement matches the start of a statement that goes on with a value: an
@@ -142,16 +197,15 @@ func objectOpener(prefix []rune) bool {
 //	c = 1 {        theme.sizes[0] ?= a {        return 1 {
 var valueStatement = regexp.MustCompile(`^\s*(?:return\s|[\p{L}\p{N}_$-]+(?:\.[\p{L}\p{N}_$-]+|\[[^\]]*\])*\s*[-+*/%?:]?=[^=])`)
 
-// isLaterObject reports whether the `{` at open begins an object literal that isn't
-// the first item of its value, where start is the beginning of the statement and
-// parens the number of open parentheses. A block can't begin in such a statement,
-// nor inside parentheses. It has to stand apart from what is before it, as
-// interpolation is glued to it (`c = a-{b}`).
-func isLaterObject(runes []rune, start, open, parens int) bool {
+// laterObject reports whether the `{` at open begins an object literal that isn't
+// the first item of its value. A block can't begin in a statement that goes on with
+// a value, nor inside parentheses. The object has to stand apart from what is before
+// it, as interpolation is glued to it (`c = a-{b}`).
+func (s *statement) laterObject(runes []rune, open int) bool {
 	if open == 0 || !isSpace(runes[open-1]) {
 		return false
 	}
-	if parens > 0 {
+	if s.parens > 0 {
 		// Unless the parenthesis was never closed, as in `.a:not(.b { top: 0 }`.
 		// Then nothing follows on the line.
 		for i := matchObjectBrace(runes, open) + 1; i > 0 && i < len(runes) && runes[i] != '\n'; i++ {
@@ -161,19 +215,16 @@ func isLaterObject(runes []rune, start, open, parens int) bool {
 		}
 		return false
 	}
-	stmt := string(runes[start:open])
-	// A code literal has a block after its `@(…)` or `@block` (isCodeBrace).
-	return !strings.Contains(stmt, "@") && valueStatement.MatchString(stmt)
-}
-
-// isObjectBrace reports whether the `{` at open begins an object literal (see
-// objectOpener), looking back to the start of its line.
-func isObjectBrace(runes []rune, open int) bool {
-	start := open
-	for start > 0 && runes[start-1] != '\n' {
-		start--
+	if s.value == 0 {
+		s.value = -1
+		// Nearly every `{` is that of a block, with neither of these before it.
+		stmt := runes[s.start:open]
+		if (slices.Contains(stmt, '=') || startsWithReturn(stmt)) && valueStatement.MatchString(string(stmt)) {
+			s.value = 1
+		}
 	}
-	return objectOpener(runes[start:open])
+	// A code literal has a block after its `@(…)` or `@block`.
+	return s.value > 0 && !isCodeBrace(runes, open)
 }
 
 // matchObjectBrace returns the index of the '}' closing the '{' at open,

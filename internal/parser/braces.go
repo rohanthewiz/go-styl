@@ -303,25 +303,22 @@ func scanStructural(runes []rune, h scanHandlers) {
 		}
 	}
 
-	// parens is the ( ) nesting depth on the current line. A `;` inside
+	// stmt.parens is the ( ) nesting depth on the current line. A `;` inside
 	// parentheses is text, not a statement end, so an unquoted data URI
 	// (`url(data:image/png;base64,…)`) survives. The depth resets at each
 	// newline and block brace, so an unbalanced `(` can only swallow the
 	// `;` of its own line.
-	parens := 0
-	stmtStart := 0 // where the current statement begins, on its line
+	var stmt statement
 
 	for i := 0; i < n; i++ {
 		c := runes[i]
 		switch {
 		case c == '(':
-			parens++
-			emitText(i, "(")
+			stmt.paren(c)
+			emitText(i, "(") // a constant, as string(c) would allocate
 
 		case c == ')':
-			if parens > 0 {
-				parens--
-			}
+			stmt.paren(c)
 			emitText(i, ")")
 
 		case c == '"' || c == '\'':
@@ -374,7 +371,7 @@ func scanStructural(runes []rune, h scanHandlers) {
 				end = matchObjectBrace(runes, i) // its strings may hold braces
 			}
 			if end >= 0 &&
-				(isInterpBrace(runes, i, end) || isLoneInterp(runes, i, end) || isObjectBrace(runes, i) || isLaterObject(runes, stmtStart, i, parens) ||
+				(isInterpBrace(runes, i, end) || isLoneInterp(runes, i, end) || stmt.opensObject(runes, i) ||
 					isCodeBrace(runes, i) || isSlotBrace(runes, i, end)) {
 				if h.interp != nil {
 					if h.at != nil {
@@ -389,29 +386,29 @@ func scanStructural(runes []rune, h scanHandlers) {
 						return
 					}
 				}
-				parens, stmtStart = 0, i+1
+				stmt.begin(i + 1)
 				if h.open != nil {
 					h.open()
 				}
 			}
 
 		case c == '}':
-			parens, stmtStart = 0, i+1
+			stmt.begin(i + 1)
 			if h.close != nil {
 				h.close()
 			}
 
-		case c == ';' && parens > 0:
+		case c == ';' && stmt.parens > 0:
 			emitText(i, ";")
 
 		case c == ';':
-			stmtStart = i + 1
+			stmt.begin(i + 1)
 			if h.semi != nil {
 				h.semi()
 			}
 
 		case c == '\n':
-			parens, stmtStart = 0, i+1
+			stmt.begin(i + 1)
 			if h.newline != nil {
 				h.newline()
 			}
@@ -593,14 +590,16 @@ func indentAfter(runes []rune, at int) int {
 // function written on one line, `big(n){ n > 100 }`. Its header is all there is
 // in front of it, and nothing follows it.
 func isDefBrace(runes []rune, open, close int) bool {
-	start := open
-	for start > 0 && runes[start-1] != '\n' {
-		start--
-	}
+	// What follows comes first. It is cheap, and leaves one brace of a line at most
+	// for which to look back over the line.
 	for i := close + 1; i < len(runes) && runes[i] != '\n'; i++ {
 		if !isSpace(runes[i]) {
 			return false
 		}
+	}
+	start := open
+	for start > 0 && runes[start-1] != '\n' {
+		start--
 	}
 	head := strings.TrimSpace(string(runes[start:open]))
 	name, args, ok := strings.Cut(head, "(")

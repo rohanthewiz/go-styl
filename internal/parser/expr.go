@@ -38,11 +38,15 @@ type exprParser struct {
 	propValue bool
 	depth     int // current parenthesis nesting
 	callDepth int // current call-argument nesting (f(…))
+	nesting   int // operands inside operands, of any kind (see enter)
 }
 
 // ParseExpr lexes and parses a single value expression from raw source text. It
 // is the entry point used by the evaluator to resolve `{...}` interpolation.
 func ParseExpr(src string, line int) (ast.Expr, error) {
+	if deep, _ := tooDeep(src); deep > 0 {
+		return nil, nestingError(line, 0)
+	}
 	toks, err := lexer.Lex(src, line)
 	if err != nil {
 		return nil, err
@@ -149,6 +153,13 @@ func (p *exprParser) parseSpaceList() (ast.Expr, error) {
 // A leading `not` negates the result, not the condition; use `!` or
 // parentheses for that.
 func (p *exprParser) parseTernary() (ast.Expr, error) {
+	// Whatever holds other values comes through here for each of them: parentheses,
+	// arguments, subscripts, objects, assignments and the branches of a ternary.
+	if err := p.enter(); err != nil {
+		return nil, err
+	}
+	defer p.leave()
+
 	if p.notPrefixAt(p.pos) {
 		p.next()
 		x, err := p.parseTernary()
@@ -207,7 +218,7 @@ func (p *exprParser) parseBinary(minBP int) (ast.Expr, error) {
 	if p.notPrefixAt(p.pos) {
 		p.next()
 		var x ast.Expr
-		if x, err = p.parseBinary(minBP); err == nil {
+		if x, err = p.under(func(p *exprParser) (ast.Expr, error) { return p.parseBinary(minBP) }); err == nil {
 			left = &ast.Unary{Op: token.NOT, X: x}
 		}
 	} else {
@@ -217,7 +228,7 @@ func (p *exprParser) parseBinary(minBP int) (ast.Expr, error) {
 		return nil, err
 	}
 
-	for {
+	for n := 0; ; {
 		// A sign-prefixed term (e.g. the `-5px` in `10px -5px`) ends this binary
 		// expression so the space-list loop can pick it up as a new item.
 		if p.unaryPos(p.pos) {
@@ -231,6 +242,9 @@ func (p *exprParser) parseBinary(minBP int) (ast.Expr, error) {
 		}
 		if bp == 0 || bp < minBP {
 			break
+		}
+		if err := p.chained(&n); err != nil {
+			return nil, err
 		}
 		op := word.op
 		if isWord {
@@ -270,7 +284,7 @@ func negateIf(negate bool, e ast.Expr) ast.Expr {
 func (p *exprParser) parseUnary() (ast.Expr, error) {
 	if p.notPrefixAt(p.pos) { // only after another prefix: `!not x`
 		p.next()
-		x, err := p.parseUnary()
+		x, err := p.under((*exprParser).parseUnary)
 		if err != nil {
 			return nil, err
 		}
@@ -287,7 +301,7 @@ func (p *exprParser) parseUnary() (ast.Expr, error) {
 	switch p.cur().Kind {
 	case token.MINUS, token.NOT, token.PLUS:
 		op := p.next().Kind
-		x, err := p.parseUnary()
+		x, err := p.under((*exprParser).parseUnary)
 		if err != nil {
 			return nil, err
 		}
@@ -313,8 +327,11 @@ func (p *exprParser) parsePrimary() (ast.Expr, error) {
 		// The cast is the built-in unit() by another name.
 		x = &ast.Call{Name: "unit", Args: []ast.Expr{x, &ast.StringLit{Value: p.next().Text, Quote: '\''}}}
 	}
-	for {
+	for n := 0; ; {
 		if p.cur().Kind == token.DOT {
+			if err := p.chained(&n); err != nil {
+				return nil, err
+			}
 			p.next()
 			if p.cur().Kind != token.IDENT {
 				return nil, diag.Errorf(p.line, 0, "expected a key name after '.'")
@@ -324,6 +341,9 @@ func (p *exprParser) parsePrimary() (ast.Expr, error) {
 		}
 		if p.cur().Kind != token.LBRACKET || p.cur().SpaceBefore {
 			break
+		}
+		if err := p.chained(&n); err != nil {
+			return nil, err
 		}
 		p.next()
 		if p.cur().Kind == token.RBRACKET { // `list[]` selects nothing

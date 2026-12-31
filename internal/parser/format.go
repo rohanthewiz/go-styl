@@ -284,7 +284,8 @@ func objectLiteralLines(clean string, n int) []int {
 		anchor[i] = -1
 	}
 	runes := []rune(clean)
-	line, lineStart, stmtStart, brackets, parens := 0, 0, 0, 0, 0
+	line, brackets := 0, 0
+	var stmt statement
 	for i := 0; i < len(runes); i++ {
 		c := runes[i]
 		switch {
@@ -298,13 +299,10 @@ func objectLiteralLines(clean string, n int) []int {
 			}
 		case c == '\n':
 			line++
-			lineStart, stmtStart, brackets, parens = i+1, i+1, 0, 0
-		case c == '(':
-			parens++
-		case c == ')':
-			if parens > 0 {
-				parens--
-			}
+			brackets = 0
+			stmt.begin(i + 1)
+		case c == '(' || c == ')':
+			stmt.paren(c)
 		case c == '@':
 			// A code literal's body moves with its statement too.
 			open, end := lexer.CodeLiteral(runes, i)
@@ -317,9 +315,7 @@ func objectLiteralLines(clean string, n int) []int {
 			}
 			line += nl
 			i = end
-			for lineStart = i; lineStart > 0 && runes[lineStart-1] != '\n'; lineStart-- {
-			}
-		case c == '{' && brackets == 0 && (objectOpener(runes[lineStart:i]) || isLaterObject(runes, stmtStart, i, parens)):
+		case c == '{' && brackets == 0 && stmt.opensObject(runes, i):
 			end := matchObjectBrace(runes, i)
 			if end < 0 {
 				continue
@@ -330,12 +326,10 @@ func objectLiteralLines(clean string, n int) []int {
 			}
 			line += nl
 			i = end
-			// The literal's closing line is still the opener's statement;
-			// lineStart moves so a second literal on it is seen correctly.
-			for lineStart = i; lineStart > 0 && runes[lineStart-1] != '\n'; lineStart-- {
-			}
-		case c == '{' || c == '}' || c == ';' && parens == 0:
-			parens, stmtStart = 0, i+1
+			// The literal's closing line is still the opener's statement, so a
+			// second literal on it is seen correctly.
+		case c == '{' || c == '}' || c == ';' && stmt.parens == 0:
+			stmt.begin(i + 1)
 		}
 	}
 	return anchor

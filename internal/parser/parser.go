@@ -5,6 +5,7 @@
 package parser
 
 import (
+	"bytes"
 	"strings"
 
 	"github.com/rohanthewiz/go-styl/internal/ast"
@@ -91,6 +92,9 @@ func ParseForOutput(src string, pretty bool) (*ast.Stylesheet, error) {
 func parse(src string, withComments bool) (*ast.Stylesheet, error) {
 	// A byte order mark isn't part of the first selector.
 	src = strings.TrimPrefix(src, "\ufeff")
+	if line, col := tooDeep(src); line > 0 {
+		return nil, nestingError(line, col)
+	}
 
 	// Comments are positioned against the source as written. The two
 	// rewrites below keep every statement on its source line (except the
@@ -234,6 +238,15 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 	// a comma or a closing parenthesis continues the one before it.
 	var cont *line
 	var last *line // the line most recently added or continued
+	// joined is the text of last when it has been continued. It is set as last's
+	// text once that is complete, as adding each line to a string would copy a long
+	// selector group once per line.
+	var joined []byte
+	settle := func() {
+		if joined != nil {
+			last.text, joined = string(joined), nil
+		}
+	}
 
 	for i, raw := range strings.Split(cleaned, "\n") {
 		indent, content := splitIndent(raw)
@@ -244,14 +257,19 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 		if cont == nil && last != nil && startsContinued(content) {
 			cont = last
 		}
-		if cont != nil && !(isOpenProperty(cont.text) && len(pos) == 0 && indent <= cont.indent) {
-			cont.text = joinLines(cont.text, content)
+		// (A line that has been continued is no open property any more.)
+		if cont != nil && !(joined == nil && isOpenProperty(cont.text) && len(pos) == 0 && indent <= cont.indent) {
+			if joined == nil {
+				joined = []byte(cont.text)
+			}
+			joined = joinLines(joined, content)
 			att.continued(cont, i+1)
 			if !continues(content) {
 				cont = nil
 			}
 			continue
 		}
+		settle()
 
 		ln := &line{text: content, indent: indent, lineNo: i + 1, srcLine: i + 1,
 			// Indentation is ASCII blanks, so its byte length is its
@@ -275,6 +293,7 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 		stack = append(stack, ln)
 	}
 
+	settle()
 	att.finish(root, stack)
 	return root, nil
 }
@@ -307,14 +326,14 @@ func isOpenProperty(text string) bool {
 }
 
 // joinLines appends a continuation line's code to the line before it.
-func joinLines(a, b string) string {
-	if strings.HasSuffix(a, `\`) {
-		a = strings.TrimRight(a[:len(a)-1], " \t")
+func joinLines(a []byte, b string) []byte {
+	if bytes.HasSuffix(a, []byte(`\`)) {
+		a = bytes.TrimRight(a[:len(a)-1], " \t")
 	}
-	if strings.HasSuffix(a, "(") || strings.HasPrefix(b, ")") {
-		return a + b
+	if !bytes.HasSuffix(a, []byte("(")) && !strings.HasPrefix(b, ")") {
+		a = append(a, ' ')
 	}
-	return a + " " + b
+	return append(a, b...)
 }
 
 // srcPos is a 1-based source position; the zero value means unknown.

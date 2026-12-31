@@ -48,6 +48,11 @@ func (ev *evaluator) atParams(name, params string, scope *Scope) (string, error)
 			}
 		}
 	}
+	// The text of a variable can be anything, and evalFeatures calls itself for
+	// parentheses in parentheses.
+	if err := parser.CheckNesting(params); err != nil {
+		return "", err
+	}
 	return ev.evalFeatures(params, scope)
 }
 

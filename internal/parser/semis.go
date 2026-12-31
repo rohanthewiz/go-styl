@@ -123,6 +123,9 @@ func splitSemicolons(text string) []semiSeg {
 	var quote rune // 0 when not inside a string
 	depth := 0     // (), [] and {} nesting
 	start := 0     // byte offset where the current statement begins
+	// Runes before counted, a byte offset. Counting on from the last statement and
+	// not from the start each time keeps this linear for a long line.
+	runes, counted := 0, 0
 
 	emit := func(end int) {
 		s := text[start:end]
@@ -136,8 +139,9 @@ func splitSemicolons(text string) []semiSeg {
 			trail--
 		}
 		if trail > lead {
-			col := utf8.RuneCountInString(text[:start+lead])
-			segs = append(segs, semiSeg{text: s[lead:trail], col: col})
+			runes += utf8.RuneCountInString(text[counted : start+lead])
+			counted = start + lead
+			segs = append(segs, semiSeg{text: s[lead:trail], col: runes})
 		}
 	}
 

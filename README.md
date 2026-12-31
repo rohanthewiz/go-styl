@@ -321,7 +321,8 @@ bound the memory of a compile: all values together may take 1024 times
 `MaxValueBytes` (256 MiB), and all rules, printed or not, 16 times
 `MaxOutputBytes` (64 MiB). `warn()` goes to
 `Options.Warn` or is dropped — never to the host's stderr. The sandbox adds
-to limits every compile has (call depth 256, 16384 selectors per rule,
+to limits every compile has (call depth 256, 256 levels of nested blocks or
+brackets, 10,000 operators in one expression, 16384 selectors per rule,
 ranges of 65536). Every entry point honors it (`Compile`, `Build`,
 `CompileMap`, `Extract`, `Prune`, `Component`, `Migrate` and their `*File`
 forms). Errors keep their `file:line:col` position.
@@ -971,7 +972,8 @@ Things to be aware of:
 - The `MergeDuplicates` pass is a non-standard extra-compression option (off by
   default); standard Stylus does not fold identical rule bodies.
 - Function/mixin call depth is capped at 256 and a rule's combined selector
-  count at 16384, so unbounded recursion errors out instead of hanging.
+  count at 16384, so unbounded recursion errors out instead of hanging. Source may
+  nest 256 levels deep and have 10,000 operators in one expression.
 
 ## Compatibility with reference Stylus
 

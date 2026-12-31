@@ -29,7 +29,7 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-088
+**Next ID:** N-089
 
 ## Open
 
@@ -76,6 +76,15 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-088** · raised and closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
+  Source can't overflow the stack or stall the parser. A 1 MB sheet of `((((…` was
+  enough to end the process, sandbox or not. Now more than 256 levels of nesting,
+  or 10,000 operators in one expression, is an error. The time to read a sheet
+  grows with its size: 680 KB of CSS on one line took 56 s and takes 0.3 s,
+  and a selector group or list over many lines isn't copied for each line.
+  - `internal/parser/limits.go` (new), `statement` in `internal/parser/objects.go`,
+    `buildTree` in `internal/parser/parser.go`; `nesting_test.go`.
 
 - **N-087** · raised `2026-1231-1229-go-styl-n083-n086-circular-objects-sandbox-memory` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
   An object literal can be any item of a value: `c = 1 {z: 1}`, `(1 {z: 1})`,
