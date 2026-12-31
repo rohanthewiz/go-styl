@@ -142,6 +142,18 @@ func convertUnit(n *Number, unit string) float64 {
 	return n.Num
 }
 
+// Convertible reports whether amounts in the units a and b can be compared and
+// added up at compile time: the units are the same or related, or one is missing
+// (`8px + 2` is 10px in Stylus). px and in are not, see unitScale.
+func Convertible(a, b string) bool {
+	if a == b || a == "" || b == "" {
+		return true
+	}
+	from, okFrom := unitScale[a]
+	to, okTo := unitScale[b]
+	return okFrom && okTo && from.group == to.group
+}
+
 // leadingNumber parses the number a string starts with, ignoring what
 // follows it, like JavaScript's parseFloat: "5px" is 5, "px" is not a number.
 func leadingNumber(s string) (float64, bool) {

@@ -1670,10 +1670,34 @@ func calcPrec(op token.Kind) int {
 	return 1
 }
 
+// calcAtom is the strength of an operand that isn't an operation.
+const calcAtom = 3
+
+func exprPrec(e ast.Expr) int {
+	if b, ok := e.(*ast.Binary); ok {
+		return calcPrec(b.Op)
+	}
+	return calcAtom
+}
+
+// calcJoin writes an operation as CSS, given the operands' text and strength.
+// A looser operand gets parentheses, and so does a right one of the same
+// strength under a non-associative operator: a - (b + c), a / (b * c).
+func calcJoin(op token.Kind, l string, lprec int, r string, rprec int) string {
+	prec := calcPrec(op)
+	if lprec < prec {
+		l = "(" + l + ")"
+	}
+	if rprec < prec || (rprec == prec && (op == token.MINUS || op == token.SLASH)) {
+		r = "(" + r + ")"
+	}
+	return l + " " + opText(op) + " " + r
+}
+
 // calcTerm renders one calc() operand and returns its migrate-time number
 // for the unit checks. A variable renders as var(--name) (or, for a
 // variable that isn't a custom property, its value); a nested operation
-// renders bare, parenthesized by the caller when precedence needs it.
+// renders bare, parenthesized by calcJoin when precedence needs it.
 func (m *migrator) calcTerm(e ast.Expr, scope *Scope) (string, *value.Number, bool) {
 	if b, ok := e.(*ast.Binary); ok && isCalcOp(b.Op) && !b.Literal {
 		l, ln, ok := m.calcTerm(b.L, scope)
@@ -1698,17 +1722,6 @@ func (m *migrator) calcTerm(e ast.Expr, scope *Scope) (string, *value.Number, bo
 				return "", nil, false
 			}
 		}
-		// Parenthesize a looser child, and a same-strength right child of
-		// a non-associative operator: a - (b + c), a / (b * c).
-		if lb, isB := b.L.(*ast.Binary); isB && calcPrec(lb.Op) < calcPrec(b.Op) {
-			l = "(" + l + ")"
-		}
-		if rb, isB := b.R.(*ast.Binary); isB {
-			if calcPrec(rb.Op) < calcPrec(b.Op) ||
-				(calcPrec(rb.Op) == calcPrec(b.Op) && (b.Op == token.MINUS || b.Op == token.SLASH)) {
-				r = "(" + r + ")"
-			}
-		}
 		v, err := m.ev.evalExpr(b, scope)
 		if err != nil {
 			return "", nil, false
@@ -1717,7 +1730,7 @@ func (m *migrator) calcTerm(e ast.Expr, scope *Scope) (string, *value.Number, bo
 		if !isNum {
 			return "", nil, false
 		}
-		return l + " " + opText(b.Op) + " " + r, n, true
+		return calcJoin(b.Op, l, exprPrec(b.L), r, exprPrec(b.R)), n, true
 	}
 	switch e.(type) {
 	case *ast.Ident, *ast.NumberLit, *ast.PropRef:

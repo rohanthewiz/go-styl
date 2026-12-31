@@ -8,6 +8,7 @@
 # failure. Mark genuine deviations worth fixing [compat-bug?] and missing
 # stylus features [compat-gap].
 difftest/corpus/bare-pseudo.styl a bare nested :hover / ::before attaches to the parent in go-styl (documented extension, same as &:hover); stylus makes it a descendant (.btn :hover)
+difftest/corpus/css-math.styl min(), max() and clamp() with units that can't be compared stay in the CSS (N-078); stylus compares and adds the bare amounts (100% for min(100%, 500px), 3vw for 2vw + 1rem). Deliberate: only the browser knows
 difftest/corpus/undefined-mixin.styl a call to an undefined mixin is an error in go-styl ("undefined mixin"); stylus drops it silently. Deliberate: it finds dead calls
 examples/03-mixins-functions.styl +mixin() call without a block: go-styl treats it as a plain call; stylus requires a block ("expected indent")
 examples/05-builtins.styl reference stylus 0.64 crashes internally (TypeError in its builtin plumbing) on this builtins mix

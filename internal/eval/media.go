@@ -281,11 +281,14 @@ func (ev *evaluator) evalFeatureValue(text string, scope *Scope) (string, error)
 	if err != nil || !(refsVariable(e, scope) || computes(e) || ev.callsUser(e, scope)) {
 		return text, nil
 	}
+	// var(--x) is invalid in a query, so a custom property gives its value.
+	prev := ev.inlined
+	ev.inlined = allProps
 	v, err := ev.evalExpr(e, scope)
+	ev.inlined = prev
 	if err != nil {
 		return "", err
 	}
-	// var(--x) is invalid in a query, so a custom property gives its value.
 	return value.Deref(v).CSS(ev.opts.Pretty), nil
 }
 

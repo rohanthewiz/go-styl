@@ -128,7 +128,10 @@ func (ev *evaluator) interpolateString(s string, scope *Scope) (string, error) {
 // evalString parses and evaluates a single expression from raw source, returning
 // its CSS form. It is the bridge used to resolve interpolation contents.
 func (ev *evaluator) evalString(src string, scope *Scope) (string, error) {
+	prev := ev.inlined
+	ev.inlined = allProps // see interpText
 	v, err := ev.evalSource(src, scope)
+	ev.inlined = prev
 	if err != nil {
 		return "", err
 	}

@@ -98,8 +98,15 @@ func mathFn(args []value.Value) (value.Value, error) {
 	return unaryMath("math", f)(args[:1])
 }
 
-// minMax returns the smallest/largest of its numeric arguments (keeping its unit).
+// minMax returns the smallest/largest of its numeric arguments, in its own unit:
+// min(1cm, 5mm) is 5mm. Units that don't convert into each other compare by their
+// bare amounts here. A call in a sheet doesn't get this far with those, see
+// keepMinMax in internal/eval.
 func minMax(fn string, wantMax bool) Func {
+	op := "<"
+	if wantMax {
+		op = ">"
+	}
 	return func(args []value.Value) (value.Value, error) {
 		if len(args) == 0 {
 			return nil, fmt.Errorf("%s() expects at least 1 argument", fn)
@@ -119,7 +126,11 @@ func minMax(fn string, wantMax bool) Func {
 			if err != nil {
 				return nil, err
 			}
-			if (wantMax && n.Num > best.Num) || (!wantMax && n.Num < best.Num) {
+			better, err := value.Compare(op, n, best)
+			if err != nil {
+				return nil, err
+			}
+			if better {
 				best = n
 			}
 		}

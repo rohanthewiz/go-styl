@@ -154,12 +154,19 @@ func (a *callArgs) take(name string) (value.Value, bool) {
 }
 
 // evalCallArgs evaluates arguments in source order. names is parallel to exprs,
-// "" for one passed by position, or nil when all are.
-func (ev *evaluator) evalCallArgs(exprs []ast.Expr, names []string, scope *Scope) (callArgs, error) {
+// "" for one passed by position, or nil when all are. eval evaluates one
+// argument: evalExpr, but for the math functions of CSS (see cssmath.go).
+func (ev *evaluator) evalCallArgs(exprs []ast.Expr, names []string, scope *Scope,
+	eval func(ast.Expr, *Scope) (value.Value, error)) (callArgs, error) {
+
 	var out callArgs
-	vals, err := ev.evalArgs(exprs, scope)
-	if err != nil {
-		return out, err
+	vals := make([]value.Value, len(exprs))
+	for i, e := range exprs {
+		v, err := eval(e, scope)
+		if err != nil {
+			return out, err
+		}
+		vals[i] = v
 	}
 	if names == nil {
 		out.items = vals

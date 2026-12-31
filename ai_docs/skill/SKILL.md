@@ -506,6 +506,9 @@ wherever a color is expected.
 
 **Math** — `abs ceil floor round sqrt sin cos tan` take one number;
 `min(a, b, …)` `max(a, b, …)`; `pow(base, exp)`; `percentage(n)` (`0.25 → 25%`).
+`min`, `max` and `clamp` stay in the CSS when the units can't be compared, sums
+included: `min(100% - gutter, 500px)`, `clamp(1rem, 2vw + 1rem, 3rem)`. No
+`unquote()` needed.
 `ceil`, `floor` and `round` take an optional precision (`round(1.567, 2)`);
 `operate('+', a, b)` applies an operator by name; `PI` is a constant.
 
@@ -661,7 +664,8 @@ a
 ```
 
 Inside `url(...)` and `calc(...)` bare variables are **not** evaluated — use
-`{interpolation}` to inject a Stylus value.
+`{interpolation}` to inject a Stylus value. In `min()`, `max()` and `clamp()` they
+are: `min(100% - gutter, 500px)`.
 
 ---
 

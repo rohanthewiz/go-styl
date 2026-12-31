@@ -76,6 +76,7 @@ type evaluator struct {
 	importers   []string              // directories of the files whose @imports are running, outermost first
 	customProps map[string]bool       // variable names exposed as CSS custom properties
 	rootScope   *Scope                // the stylesheet's root scope (custom props bind here)
+	inlined     string                // the custom property that a math function must not refer to (see mathText)
 	// cur is the context of the statement executing now. Expression
 	// evaluation only carries a scope, so the built-ins that read or change
 	// where they are called from — selector(), current-media(),
@@ -478,7 +479,13 @@ func (ev *evaluator) evalAssignment(a *ast.Assignment, scope *Scope) error {
 	if a.Op == token.ASSIGNQ && scope.Has(a.Name) {
 		return nil // ?= only defines when absent
 	}
+	prev := ev.inlined
+	if scope == ev.rootScope && ev.customProps[a.Name] {
+		// `pad = max(pad, 4vw)`: --pad can't refer to itself.
+		ev.inlined = propName(a.Name)
+	}
 	v, err := ev.evalExpr(a.Value, scope)
+	ev.inlined = prev
 	if err != nil {
 		return err
 	}
@@ -700,7 +707,7 @@ func (ev *evaluator) evalMixinCall(s *ast.MixinCall, ctx *execCtx) error {
 
 // mixinArgs evaluates a mixin call's arguments.
 func (ev *evaluator) mixinArgs(s *ast.MixinCall, scope *Scope) (callArgs, error) {
-	args, err := ev.evalCallArgs(s.Args, s.Names, scope)
+	args, err := ev.evalCallArgs(s.Args, s.Names, scope, ev.evalExpr)
 	args.comma = s.CommaArgs
 	return args, err
 }
@@ -1376,24 +1383,46 @@ func colorArith(op string, c *value.Color, r value.Value) (value.Value, error) {
 }
 
 func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
-	passed, err := ev.evalCallArgs(c.Args, c.Names, scope)
-	if err != nil {
-		return nil, err
-	}
-
 	// User-defined function takes precedence (it can shadow a built-in).
 	if cl, ok := ev.callee(c.Name, scope); ok {
+		passed, err := ev.evalCallArgs(c.Args, c.Names, scope, ev.evalExpr)
+		if err != nil {
+			return nil, err
+		}
 		return ev.invoke(c.Name, cl, passed, nil, nil)
 	}
 	if name := builtinAlias(c.Name, scope); name != c.Name {
 		c = &ast.Call{Name: name, Args: c.Args, Names: c.Names}
 	}
+
+	// What is called decides how the arguments are evaluated: min(), max() and
+	// clamp() keep sums that only the browser can work out (see cssmath.go).
+	evalArg := ev.evalExpr
+	if isMathFunc(c.Name) {
+		evalArg = ev.evalMathExpr
+	}
+	passed, err := ev.evalCallArgs(c.Args, c.Names, scope, evalArg)
+	if err != nil {
+		return nil, err
+	}
 	if !isBuiltinName(c.Name) {
+		if isMathFunc(c.Name) && passed.named == nil { // clamp()
+			return ev.mathCall(c.Name, passed.items), nil
+		}
 		return ev.literalCall(c, passed)
 	}
 	c, args, err := placeNamed(c, passed)
 	if err != nil {
 		return nil, err
+	}
+	if isMathFunc(c.Name) { // min() and max()
+		operands, keep, err := keepMinMax(c.Name, args)
+		if err != nil {
+			return nil, err
+		}
+		if keep {
+			return ev.mathCall(c.Name, operands), nil
+		}
 	}
 
 	// Built-ins that need the evaluator (the call site's selector, scope or

@@ -1051,6 +1051,16 @@ CSS, go-styl chooses differently on purpose:
   CSS.
 - **`if block` works.** In a mixin called without a block, `block` is false as a
   condition; in Stylus it is always true.
+- **`min()`, `max()` and `clamp()` with units that can't be compared stay in the
+  CSS.** `min(100%, 500px)` prints as written, and so does the sum in
+  `clamp(1rem, 2vw + 1rem, 3rem)`. Stylus compares and adds the bare amounts,
+  which gives `100%` and `clamp(1rem, 3vw, 3rem)`. Variables are evaluated
+  (`min(100% - gutter, 500px)`), `var()`, `env()` and `calc()` can be arguments,
+  and a `0` gets the unit CSS wants there (`max(0, 1vw, 10px)` is
+  `max(0vw, 1vw, 10px)`). When all units convert into each other, `min()` and
+  `max()` are computed as in Stylus. A call that is kept is text, not a number:
+  `min(100%, 500px) + 10px` is an error, write `calc({w} + 10px)` with the call
+  in `w`.
 - **A word and a number don't add up.** `gpa + 10px` and `gpa - 10px`, with `gpa`
   misspelled, are errors; Stylus prints `gpa10px` and `gpa -10px`. A word joins a string or another word
   (`icon- + name`) as in Stylus.
