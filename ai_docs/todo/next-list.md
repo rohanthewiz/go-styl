@@ -29,7 +29,7 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-077
+**Next ID:** N-078
 
 ## Open
 
@@ -53,11 +53,12 @@ means the sheet compiles without an error to different CSS.
   today and would become an error, since go-styl doesn't join a word and a
   number.
 
-- **N-076** · raised `2026-1230-2333-go-styl-n075-string-own-quote` · value low
-  A string cut in the middle of an escape prints as broken CSS, because its
-  last backslash escapes the closing quote: `substr('ab\2022', 0, 3)` gives
-  `'ab\'`, and `split('2', 'a\2022')` starts with `'a\'`. Doubling a lone last
-  backslash in `value.QuoteText` would fix it.
+- **N-077** · raised `2026-1230-2348-go-styl-n076-lone-trailing-backslash` · value low
+  `{…}` inside a quoted attribute selector puts the text between the author's
+  quotes as is, so a quote or a lone last backslash in it breaks the selector:
+  `.c[type='{d}']` with `d = "it's"` gives `.c[type='it's']`. Stylus doesn't
+  interpolate there at all (it prints `{d}`), so this is go-styl's own. Strings
+  in property values are fine (N-075, N-076).
 
 ## Roadmap
 
@@ -90,6 +91,13 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-076** · raised `2026-1230-2333-go-styl-n075-string-own-quote` · closed 2026-12-30, `2026-1230-2348-go-styl-n076-lone-trailing-backslash`
+  A string cut in the middle of an escape prints with its lone last backslash
+  doubled (`substr('ab\2022', 0, 3)` is `'ab\\'`), so it no longer escapes the
+  closing quote. Stylus prints broken CSS, so this is a deliberate difference
+  (README). Only the printed form changes, not the text.
+  - `QuoteText` in `internal/value/value.go`; `string_quotes_test.go`.
 
 - **N-075** · raised `2026-1230-2328-go-styl-n073-returned-string-quotes` · closed 2026-12-30, `2026-1230-2333-go-styl-n075-string-own-quote`
   A string that contains its own quote prints with the other one
