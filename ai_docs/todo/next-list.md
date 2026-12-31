@@ -36,12 +36,6 @@ session's attempt to compile cema's stylesheets with go-styl.
 The upstream suite (`TestUpstreamSuite` in `difftest/`) is at 231 of 339. "Silent"
 means the sheet compiles without an error to different CSS.
 
-- **N-070** · raised `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix` · value low
-  A missing required argument is silent: `m(a, b)` called as `m(1)` binds `b`
-  to null. Stylus stops with `argument "b" required for m(a, b)`. An error
-  could break sheets written for go-styl that rely on it, so whether to add it
-  is the user's call.
-
 - **N-072** · raised `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax` · value low
   The rest of the upstream suite. The cases still in
   `difftest/upstream_known_diffs.txt` without a hand-written note mostly need
@@ -90,6 +84,16 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-070** · raised `2026-1230-1430-go-styl-n066-n053-n054-upstream-suite-postfix` · closed 2026-12-30, `2026-1230-2315-go-styl-n070-required-arguments`
+  A missing required argument is an error, as in Stylus: `argument "b" required
+  for m(a, b)`. The user's decision, made after trying it: the 106 sheets in
+  the other projects under `~/projs`, the tutorial's snippets and both difftest
+  scores are unchanged (7 of the sheets don't compile on their own either way).
+  Before, it was null, which printed `y: ;`. Passing null and `b = null` still
+  work. A misspelled argument name is still reported as that, and a name passed
+  twice now says so.
+  - `TestRequiredArguments` in `arguments_test.go`.
 
 - **N-069** · raised `2026-1230-0223-go-styl-word-operators` · closed 2026-12-30, `2026-1230-1523-go-styl-n067-n068-n069-readme-cli-release`
   CI runs `go test -race` and `staticcheck` (pinned to 2025.1.1, the newest that
