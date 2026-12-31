@@ -94,11 +94,9 @@ type List struct {
 // evaluated but not divided, e.g. the 14px/1.5 in `font: 14px/1.5 Arial`.
 type SlashList struct{ L, R Value }
 
-func (s *SlashList) TypeName() string { return "literal" }
-func (s *SlashList) String() string   { return s.CSS(true) }
-func (s *SlashList) CSS(pretty bool) string {
-	return s.L.CSS(pretty) + "/" + s.R.CSS(pretty)
-}
+func (s *SlashList) TypeName() string       { return "literal" }
+func (s *SlashList) String() string         { return s.CSS(true) }
+func (s *SlashList) CSS(pretty bool) string { return printValue(s, pretty) }
 
 // --- Number ---
 
@@ -274,20 +272,6 @@ func (Null) CSS(pretty bool) string { return "" }
 
 // --- List ---
 
-func (l *List) TypeName() string { return "list" }
-func (l *List) String() string   { return l.CSS(true) }
-func (l *List) CSS(pretty bool) string {
-	sep := " "
-	if l.Comma {
-		if pretty {
-			sep = ", "
-		} else {
-			sep = ","
-		}
-	}
-	parts := make([]string, len(l.Items))
-	for i, it := range l.Items {
-		parts[i] = it.CSS(pretty)
-	}
-	return strings.Join(parts, sep)
-}
+func (l *List) TypeName() string       { return "list" }
+func (l *List) String() string         { return l.CSS(true) }
+func (l *List) CSS(pretty bool) string { return printValue(l, pretty) }

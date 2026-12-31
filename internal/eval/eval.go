@@ -1048,7 +1048,7 @@ func (ev *evaluator) evalURL(name string, scope *Scope) (value.Value, bool) {
 		return nil, false
 	}
 	v, err := ev.evalExpr(e, scope)
-	if err != nil {
+	if err != nil || ev.checkObjects(true, v) != nil {
 		return nil, false
 	}
 	return &value.Ident{Name: "url(" + value.QuoteText(urlText(ev.concrete(v)), '"') + ")"}, true
@@ -1258,6 +1258,15 @@ func (ev *evaluator) evalBinary(b *ast.Binary, scope *Scope) (value.Value, error
 	// also those inside a list or a CSS call.
 	l, r = ev.concrete(l), ev.concrete(r)
 
+	// `+` and `%` print an object. `in` compares each item of a list, but only
+	// looks for the key in an object. The others look at an object once or not at
+	// all.
+	_, keyTest := r.(*value.Hash)
+	text := b.Op == token.PLUS || b.Op == token.PERCENT || b.Op == token.IN && !keyTest
+	if err := ev.checkObjects(text, l, r); err != nil {
+		return nil, err
+	}
+
 	// Stylus's sprintf operator: `"calc(100vh - %s)" % x` is s(fmt, x), and a
 	// list on the right spreads into one argument per item, so
 	// `"%s and %s" % (1px 2px)` fills both placeholders. `%` binds like `*`,
@@ -1465,6 +1474,9 @@ func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
 	for i, a := range args {
 		args[i] = resolve(a)
 	}
+	if err := ev.checkObjects(!takesObjects[c.Name], args...); err != nil {
+		return nil, err
+	}
 
 	// Built-ins that need the evaluator (the call site's selector, scope or
 	// rule; files; options) rather than just their argument values.
@@ -1501,6 +1513,9 @@ func (ev *evaluator) literalCall(c *ast.Call, args callArgs) (value.Value, error
 		}
 		vals[i] = args.items[pos]
 		pos++
+	}
+	if err := ev.checkObjects(true, vals...); err != nil {
+		return nil, err
 	}
 	return cssCall(vals, func(vals []value.Value) string {
 		parts := make([]string, len(vals))

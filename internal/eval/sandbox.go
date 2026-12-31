@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/rohanthewiz/go-styl/internal/value"
@@ -178,13 +179,74 @@ func (ev *evaluator) checkValue(v value.Value, err error) (value.Value, error) {
 	if sb == nil || sb.MaxValueBytes <= 0 {
 		return v, nil
 	}
-	if valueSize(v, sb.MaxValueBytes, nil) > sb.MaxValueBytes {
+	if (&sizer{}).size(v, sb.MaxValueBytes) > sb.MaxValueBytes {
 		return nil, limitErr("value exceeds %d bytes", sb.MaxValueBytes)
 	}
 	return v, nil
 }
 
-// valueSize estimates v's rendered size in bytes, stopping as soon as the
+// checkObjects is checkValue for the objects among the operands of an operation,
+// before it runs. The check of the result comes too late for them, because a few
+// small objects can stand for any amount of text:
+//
+//	o = {a: o, b: o}      30 times: 2^30 values to print
+//	l = o o o             l is small until o.a = 'a long text' comes after it
+//
+// text says that the operation prints or copies each object as often as it occurs.
+// Together they must then fit in MaxValueBytes. An operation that only passes
+// objects on, or looks at each one once, may get them at any size: sharing one
+// palette among hundreds of components takes no memory. Such an operation can still
+// take a while, so the clock is checked in any case.
+func (ev *evaluator) checkObjects(text bool, vals ...value.Value) error {
+	sb := ev.opts.Sandbox
+	if sb == nil {
+		return nil
+	}
+	total, found := 0, false
+	for _, v := range vals {
+		if !holdsObject(v) {
+			continue
+		}
+		found = true
+		if text && sb.MaxValueBytes > 0 {
+			total += (&sizer{text: true}).size(v, sb.MaxValueBytes-total)
+			if total > sb.MaxValueBytes {
+				return limitErr("value exceeds %d bytes", sb.MaxValueBytes)
+			}
+		}
+	}
+	if found {
+		return ev.checkClock()
+	}
+	return nil
+}
+
+// holdsObject reports whether v is an object or a list with one in it.
+func holdsObject(v value.Value) bool {
+	switch x := v.(type) {
+	case *value.Hash:
+		return true
+	case *value.Var:
+		return holdsObject(x.Inner)
+	case *value.SlashList:
+		return holdsObject(x.L) || holdsObject(x.R)
+	case *value.List:
+		return slices.ContainsFunc(x.Items, holdsObject)
+	}
+	return false
+}
+
+// sizer estimates the size of values.
+type sizer struct {
+	// text counts an object as often as it occurs, which is what printing or
+	// copying it takes. Otherwise it counts once, which is what it takes in memory.
+	text bool
+	// seen holds the objects that count nothing when they are met again: all so
+	// far, or for text just the ones that the walk is in.
+	seen map[*value.Hash]bool
+}
+
+// size estimates v's rendered size in bytes, stopping as soon as the
 // running total passes limit.
 //
 // The early exit matters for more than speed: lists share items by
@@ -194,10 +256,14 @@ func (ev *evaluator) checkValue(v value.Value, err error) (value.Value, error) {
 // bounded by ~limit visits.
 //
 // Objects are the one mutable, reference-shared value and can contain
-// themselves (`o.self = o`); seen counts each *Hash once so a cycle neither
-// loops nor gets misreported as huge. (Rendering such an object is its own
-// concern; here we only bound growth.)
-func valueSize(v value.Value, limit int, seen map[*value.Hash]bool) int {
+// themselves (`o.self = o`). Such an object counts nothing where it is met inside
+// itself, as it prints `{...}` there.
+func (s *sizer) size(v value.Value, limit int) int {
+	if limit < 0 {
+		// Too much already. Without this the walk would go all the way down in
+		// deeply nested objects before it adds anything up, and run out of stack.
+		return 0
+	}
 	switch x := v.(type) {
 	case *value.Str:
 		return len(x.Val) + 2
@@ -212,44 +278,48 @@ func valueSize(v value.Value, limit int, seen map[*value.Hash]bool) int {
 			if total > limit {
 				break
 			}
-			total += valueSize(a, limit-total, seen)
+			total += s.size(a, limit-total)
 		}
 		return total
 	case *cssOp:
-		n := valueSize(x.l, limit, seen)
+		n := s.size(x.l, limit)
 		if n > limit {
 			return n
 		}
-		return n + valueSize(x.r, limit-n, seen)
+		return n + s.size(x.r, limit-n)
 	case *value.Var:
-		return valueSize(x.Inner, limit, seen)
+		return s.size(x.Inner, limit)
 	case *value.SlashList:
-		n := valueSize(x.L, limit, seen)
+		n := s.size(x.L, limit)
 		if n > limit {
 			return n
 		}
-		return n + 1 + valueSize(x.R, limit-n, seen)
+		return n + 1 + s.size(x.R, limit-n)
 	case *value.List:
 		total := 0
 		for _, it := range x.Items {
-			total += valueSize(it, limit-total, seen) + 1
+			total += s.size(it, limit-total) + 1
 			if total > limit {
 				return total
 			}
 		}
 		return total
 	case *value.Hash:
-		if seen == nil {
-			seen = map[*value.Hash]bool{}
-		}
-		if seen[x] {
+		if s.seen[x] {
 			return 0
 		}
-		seen[x] = true
+		if s.seen == nil {
+			s.seen = map[*value.Hash]bool{}
+		}
+		s.seen[x] = true
+		if s.text {
+			defer delete(s.seen, x)
+		}
 		total := 2
 		for _, k := range x.Keys() {
 			item, _ := x.Get(k)
-			total += len(k) + 2 + valueSize(item, limit-total, seen)
+			total += len(k) + 2
+			total += s.size(item, limit-total)
 			if total > limit {
 				return total
 			}

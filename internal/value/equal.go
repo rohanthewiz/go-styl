@@ -25,7 +25,8 @@ import (
 //	color            or a number      amount, a color's its shortest CSS)
 //	list             list             same length and equal items; the
 //	                                  separator doesn't matter
-//	bool/null/object same type        same value
+//	object           object           same keys in any order, equal values
+//	bool/null        same type        same value
 //
 // A color keyword is a color, so white == #fff, but white == 'white' is
 // false: the string is not a color. A one-item list is its item.
@@ -33,6 +34,77 @@ import (
 // Two JavaScript accidents in Stylus are not reproduced: true == 1 (though
 // 1 == true is false), and 5 == (5 6), which looks at the first item only.
 func Equal(l, r Value) bool {
+	// Everything in the two values has to be equal, so the order of comparing
+	// doesn't matter. A pair of objects is put aside and compared after the rest.
+	// It takes no stack, however deep objects nest.
+	var todo objectPairs
+	if !equal(l, r, &todo) {
+		return false
+	}
+	for i := 0; i < len(todo.list); i++ {
+		a, b := todo.list[i][0], todo.list[i][1]
+		if a.Len() != b.Len() {
+			return false
+		}
+		for _, k := range a.keys {
+			bv, ok := b.vals[k]
+			if !ok || !equal(a.vals[k], bv, &todo) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// objectPairs lists the objects that Equal still has to compare.
+//
+// An object can contain itself (o.self = o), and one object can be in many places,
+// so the same pairs come up again. Objects that have to be equal form a group, and
+// a pair that is in one group already is not compared again:
+//
+//	o == p     with o.self = o and p.self = p
+//	           {o p}      from the start
+//	  .self    o == p     in one group, so nothing is left to do: they are equal
+//
+// Keeping groups and not pairs matters for two circles of n and m objects. They can
+// meet in n*m pairs, but after n+m of them everything is in one group.
+type objectPairs struct {
+	list [][2]*Hash
+	// group leads from an object to another one in its group, and in the end to
+	// the one that stands for the group, which is not in the map.
+	group map[*Hash]*Hash
+}
+
+func (p *objectPairs) add(a, b *Hash) {
+	ga, gb := p.find(a), p.find(b)
+	if ga == gb {
+		return
+	}
+	if p.group == nil {
+		p.group = map[*Hash]*Hash{}
+	}
+	p.group[ga] = gb
+	p.list = append(p.list, [2]*Hash{a, b})
+}
+
+// find returns the object that stands for h's group. It shortens the way for the
+// next time.
+func (p *objectPairs) find(h *Hash) *Hash {
+	for {
+		up, ok := p.group[h]
+		if !ok {
+			return h
+		}
+		if top, ok := p.group[up]; ok {
+			p.group[h] = top
+		}
+		h = up
+	}
+}
+
+// equal is Equal, except that it adds a pair of objects to todo and takes them to
+// be equal for now.
+func equal(l, r Value, todo *objectPairs) bool {
 	l, r = comparand(l), comparand(r)
 
 	ll, lIsList := l.(*List)
@@ -42,7 +114,7 @@ func Equal(l, r Value) bool {
 			return false
 		}
 		for i := range ll.Items {
-			if !Equal(ll.Items[i], rl.Items[i]) {
+			if !equal(ll.Items[i], rl.Items[i], todo) {
 				return false
 			}
 		}
@@ -56,9 +128,11 @@ func Equal(l, r Value) bool {
 		b, ok := r.(*Bool)
 		return ok && a.Val == b.Val
 	case *Hash:
-		// Printed form compares keys, values and order in one go.
 		b, ok := r.(*Hash)
-		return ok && a.CSS(true) == b.CSS(true)
+		if ok {
+			todo.add(a, b)
+		}
+		return ok
 	case *Number:
 		switch b := r.(type) {
 		case *Number:

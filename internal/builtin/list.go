@@ -276,18 +276,15 @@ func pairPart(fn string, i int) Func {
 	}
 }
 
-// clone returns a copy of its argument. Objects are the only mutable values
-// (see value.Hash), so they are deep-copied; anything else is returned as-is,
-// since go-styl never mutates it in place (push() on a variable rebinds the
-// variable to a new list).
+// clone returns a copy of its argument that shares no object with it, also inside
+// a list. Objects are the only mutable values (see value.Hash); anything else is
+// returned as-is, since go-styl never mutates it in place (push() on a variable
+// rebinds the variable to a new list).
 func clone(args []value.Value) (value.Value, error) {
 	if err := wantArgs("clone", args, 1); err != nil {
 		return nil, err
 	}
-	if h, ok := args[0].(*value.Hash); ok {
-		return h.Clone(), nil
-	}
-	return args[0], nil
+	return value.Clone(args[0]), nil
 }
 
 // remove(object, key) deletes a key from an object, in place like every change
@@ -333,24 +330,59 @@ func merge(args []value.Value) (value.Value, error) {
 		if !ok {
 			return nil, fmt.Errorf("merge() argument %d must be an object, got %s", i+2, a.TypeName())
 		}
-		mergeInto(dest, src, deep)
+		if err := mergeInto(dest, src, deep); err != nil {
+			return nil, err
+		}
 	}
 	return dest, nil
 }
 
+// maxMergeAgain bounds the keys a deep merge copies into objects that it has merged
+// something into before.
+const maxMergeAgain = 1 << 18
+
 // mergeInto copies src's keys into dest (see merge).
-func mergeInto(dest, src *value.Hash, deep bool) {
-	for _, k := range src.Keys() {
-		sv, _ := src.Get(k)
-		if deep {
-			dv, _ := dest.Get(k)
-			dh, dok := dv.(*value.Hash)
-			sh, sok := sv.(*value.Hash)
-			if dok && sok {
-				mergeInto(dh, sh, true)
-				continue
+//
+// The objects that a deep merge finds under the same key are put in a queue, and
+// each pair is merged once. Objects that contain themselves lead to the same pair
+// again: with o.self = o and p.self = p, merging p into o means merging p into o
+// under `self`. First come, first served keeps the order in which later keys win
+// when one object is in dest twice.
+//
+// Circles of n and m objects can still meet in n*m different pairs. That is an
+// error when it gets out of hand. Without circles every object in dest has one
+// partner, or a few when it is shared, so a big merge doesn't count towards it.
+func mergeInto(dest, src *value.Hash, deep bool) error {
+	type pair struct{ dest, src *value.Hash }
+	todo := []pair{{dest, src}}
+	seen := map[pair]bool{todo[0]: true}
+	merged := map[*value.Hash]bool{dest: true}
+	again := 0
+	for i := 0; i < len(todo); i++ {
+		dest, src := todo[i].dest, todo[i].src
+		for _, k := range src.Keys() {
+			sv, _ := src.Get(k)
+			if deep {
+				dv, _ := dest.Get(k)
+				dh, dok := dv.(*value.Hash)
+				sh, sok := sv.(*value.Hash)
+				if dok && sok {
+					p := pair{dh, sh}
+					if seen[p] {
+						continue
+					}
+					if merged[dh] {
+						if again += sh.Len() + 1; again > maxMergeAgain {
+							return fmt.Errorf("merge() can't merge these objects: they contain themselves or each other too many times")
+						}
+					}
+					seen[p], merged[dh] = true, true
+					todo = append(todo, p)
+					continue
+				}
 			}
+			dest.Set(k, sv)
 		}
-		dest.Set(k, sv)
 	}
+	return nil
 }

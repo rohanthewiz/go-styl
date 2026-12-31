@@ -65,6 +65,16 @@ func handsOn(name string, args []value.Value) bool {
 	return handsOnValues[name]
 }
 
+// takesObjects names the built-ins that can be given objects without printing or
+// copying them. They pass an object on, change it or look only at its keys.
+var takesObjects = map[string]bool{
+	"push": true, "append": true, "unshift": true, "prepend": true,
+	"pop": true, "shift": true, "first": true, "last": true, "slice": true,
+	"keys": true, "values": true, "length": true, "list-separator": true,
+	"merge": true, "extend": true, "remove": true,
+	"typeof": true, "type": true, "define": true, "operate": true,
+}
+
 // concrete returns the compile-time value of v: without a reference to an
 // exposed variable anywhere in it. value.Deref does that for v alone, not for
 // what is inside a list or a CSS call.

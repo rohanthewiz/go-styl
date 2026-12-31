@@ -1,0 +1,109 @@
+package value
+
+// Printing the values that contain others: lists, slash lists and objects.
+//
+// An object is shared by reference and can change after it was stored, so the
+// values below one form a graph and not a tree. Two shapes need care:
+//
+//	o.self = o              a circle: printing it would never end
+//
+//	o = {a: o, b: o}        no circle, but the text doubles with every step:
+//	(30 times)              30 small objects are gigabytes of text
+//
+// Neither can be an error, as CSS() can't return one, and it is what error
+// messages use too. So an object prints `{...}` for what is left out, as Python
+// does. That is no loss: the text of an object is not CSS, and only shows up when
+// a sheet joins one to a string.
+
+// maxObjectText is about how many bytes the objects in one value may print. It is
+// far above what anyone would print on purpose. A Sandbox has its own, lower
+// limit for a value, with an error.
+const maxObjectText = 1 << 20
+
+// printer collects the text of one value. All of it goes into one buffer, so a
+// deeply nested value takes linear time, where joining the finished text of each
+// level would copy the innermost one once per level.
+type printer struct {
+	out    []byte
+	pretty bool
+
+	// open holds the objects being printed: the one at hand and those around it.
+	// An object that is met again inside itself is in there. One that merely
+	// occurs twice isn't, and prints twice.
+	open map[*Hash]bool
+	// objStart is where the outermost open object begins in out, and objText the
+	// size of those before it.
+	objStart, objText int
+}
+
+// printValue is CSS() for a value that contains others.
+func printValue(v Value, pretty bool) string {
+	// Most values are short, and then the buffer never leaves the stack.
+	var buf [64]byte
+	p := printer{out: buf[:0], pretty: pretty}
+	p.write(v)
+	return string(p.out)
+}
+
+func (p *printer) write(v Value) {
+	switch t := v.(type) {
+	case *List:
+		sep := " "
+		if t.Comma {
+			sep = ","
+			if p.pretty {
+				sep = ", "
+			}
+		}
+		for i, it := range t.Items {
+			if i > 0 {
+				p.out = append(p.out, sep...)
+			}
+			p.write(it)
+		}
+	case *SlashList:
+		p.write(t.L)
+		p.out = append(p.out, '/')
+		p.write(t.R)
+	case *Hash:
+		p.object(t)
+	default:
+		p.out = append(p.out, v.CSS(p.pretty)...)
+	}
+}
+
+// object prints h as `{key: value, …}`.
+func (p *printer) object(h *Hash) {
+	if p.open[h] {
+		p.out = append(p.out, "{...}"...)
+		return
+	}
+	if p.open == nil {
+		p.open = map[*Hash]bool{}
+	}
+	outermost := len(p.open) == 0
+	if outermost {
+		p.objStart = len(p.out)
+	}
+	p.open[h] = true
+
+	p.out = append(p.out, '{')
+	for i, k := range h.keys {
+		if i > 0 {
+			p.out = append(p.out, ", "...)
+		}
+		if p.objText+len(p.out)-p.objStart > maxObjectText {
+			p.out = append(p.out, "..."...)
+			break
+		}
+		p.out = append(p.out, k...)
+		p.out = append(p.out, ": "...)
+		p.write(h.vals[k])
+	}
+	p.out = append(p.out, '}')
+
+	delete(p.open, h)
+	if outermost {
+		p.objText += len(p.out) - p.objStart
+	}
+}

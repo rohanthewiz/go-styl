@@ -1,9 +1,6 @@
 package value
 
-import (
-	"slices"
-	"strings"
-)
+import "slices"
 
 // Hash is a Stylus object: an insertion-ordered map from string keys to values,
 // written `{key: value, 'other-key': 1px 2px}`.
@@ -60,17 +57,51 @@ func (h *Hash) Keys() []string { return h.keys }
 // Len is the number of keys.
 func (h *Hash) Len() int { return len(h.keys) }
 
-// Clone copies the object. Nested objects are cloned too, so the copy shares
-// no mutable state with the original (Stylus's clone() is deep as well).
-func (h *Hash) Clone() *Hash {
-	out := &Hash{keys: append([]string(nil), h.keys...), vals: make(map[string]Value, len(h.vals))}
-	for k, v := range h.vals {
-		if nested, ok := v.(*Hash); ok {
-			v = nested.Clone()
+// Clone copies v so that the copy shares no object with it, however deep: what is
+// then assigned to one doesn't show in the other. A value without objects is
+// returned as it is, since nothing else can change.
+//
+// An object that occurs twice becomes two objects, as in Stylus. One that contains
+// itself can't be copied like that without end (it is an error in Stylus), so its
+// copy contains itself in the same place:
+//
+//	o ──► {self: o}        copy ──► {self: copy}
+//
+// Because of the first rule a few objects can stand for a great many copies. A
+// Sandbox checks their size before it gets here (evaluator.checkText).
+func Clone(v Value) Value { return cloneIn(v, map[*Hash]*Hash{}) }
+
+// cloneIn is Clone inside the objects that open has, with their copies.
+func cloneIn(v Value, open map[*Hash]*Hash) Value {
+	switch t := v.(type) {
+	case *Hash:
+		if around, ok := open[t]; ok {
+			return around
 		}
-		out.vals[k] = v
+		out := &Hash{keys: slices.Clone(t.keys), vals: make(map[string]Value, len(t.vals))}
+		open[t] = out
+		for k, item := range t.vals {
+			out.vals[k] = cloneIn(item, open)
+		}
+		delete(open, t)
+		return out
+	case *List:
+		// Lists never change in place, so one is only copied for an object in it.
+		var items []Value
+		for i, it := range t.Items {
+			c := cloneIn(it, open)
+			if c != it && items == nil {
+				items = slices.Clone(t.Items)
+			}
+			if items != nil {
+				items[i] = c
+			}
+		}
+		if items != nil {
+			return &List{Items: items, Comma: t.Comma}
+		}
 	}
-	return out
+	return v
 }
 
 func (h *Hash) TypeName() string { return "object" }
@@ -78,22 +109,9 @@ func (h *Hash) String() string   { return h.CSS(true) }
 
 // CSS renders the object as `{key: value, …}`. An object is not a CSS value,
 // so this form only reaches output through string concatenation or
-// interpolation; the evaluator rejects an object as a declaration value. It
-// also serves as the identity used by `==` (which compares CSS forms).
-func (h *Hash) CSS(pretty bool) string {
-	var b strings.Builder
-	b.WriteByte('{')
-	for i, k := range h.keys {
-		if i > 0 {
-			b.WriteString(", ")
-		}
-		b.WriteString(k)
-		b.WriteString(": ")
-		b.WriteString(h.vals[k].CSS(pretty))
-	}
-	b.WriteByte('}')
-	return b.String()
-}
+// interpolation; the evaluator rejects an object as a declaration value. See
+// print.go for an object that contains itself.
+func (h *Hash) CSS(pretty bool) string { return printValue(h, pretty) }
 
 // KeyString converts a value used as an object key (`obj[k]`, `'k' in obj`,
 // define-style names) to the key text: a string's contents, an ident's name,

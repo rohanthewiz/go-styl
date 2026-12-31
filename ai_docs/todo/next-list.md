@@ -29,7 +29,7 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-086
+**Next ID:** N-088
 
 ## Open
 
@@ -51,14 +51,6 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   as written. The same goes for at-rules, `calc()` and `url()`. Stylus prints
   the braces as written in all of them.
 
-- **N-083** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · value medium
-  Printing an object that contains itself overflows the stack, and Go can't recover
-  from that: `o = {}`, `o.self = o`, then `'x' + o` ends the whole process.
-  `Options.Sandbox` doesn't prevent it, so an untrusted theme can take its host
-  down. Do this one first. `Hash.CSS` in `internal/value/hash.go` needs a guard;
-  `valueSize` in `internal/eval/sandbox.go` already has one. Check the other walks
-  through an object too: `==`, `clone()` and a deep `merge()`.
-
 - **N-084** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · value low
   `+cache(l)` with an exposed variable has `var(--l)` as its key, so after `l` is
   assigned again it reuses the block made for the old value: a `width l * 2` stays
@@ -69,8 +61,22 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
 - **N-085** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · value low
   An exposed variable inside an object isn't resolved: with `l = 1px`, `{a: l}`
   and `{a: 1px}` are not equal, and `'x' + {a: l}` gives `'x{a: var(--l)}'`.
-  `concrete` leaves objects alone because they are shared by reference. Comes after
-  N-083, as an object can contain itself.
+  `concrete` leaves objects alone because they are shared by reference. An object
+  can contain itself (N-083), so this walk needs a guard as well.
+
+- **N-086** · raised `2026-1231-1221-go-styl-n083-n086-circular-objects-sandbox-memory` · value medium
+  In a `Sandbox`, text can take gigabytes before a limit looks at it. Repeating
+  one 128 KB string in 20,000 declarations allocates 16 GB before `MaxOutputBytes`
+  is checked, as that happens at the end (`checkOutput` in
+  `internal/eval/sandbox.go`). The same goes for one long argument many times over,
+  `foo(s, s, s, …)` or `join('', s, s, …)`, and for `'{s}{s}{s}…'`:
+  `checkValue` sees the result, not the operands.
+
+- **N-087** · raised `2026-1231-1221-go-styl-n083-n086-circular-objects-sandbox-memory` · value low
+  An object literal after another item of a list isn't read as one: `c = 1 {z: 1}`
+  prints `c = 1{z:1}` into the CSS, without an error, and `c = (1 {z: 1})` is a
+  syntax error. In Stylus both are a list of two. Inside an object
+  (`{k: 1 {z: 1}}`) it works.
 
 ## Roadmap
 
@@ -103,6 +109,18 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-083** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1221-go-styl-n083-n086-circular-objects-sandbox-memory`
+  An object that contains itself no longer ends the process: it prints
+  `{self: {...}}`, and `==`, `clone()` and a deep `merge()` come to an end. A
+  sandbox also notices when a few shared objects stand for gigabytes of text
+  (`o = {a: o, b: o}`), before making it. Changed for existing sheets, as in
+  Stylus: `==` ignores the order of keys and compares values like `==` does
+  elsewhere, and `clone()` copies objects inside a list.
+  - `internal/value/print.go` (new), `Clone` in `internal/value/hash.go`,
+    `objectPairs` in `internal/value/equal.go`, `mergeInto` in
+    `internal/builtin/list.go`, `checkObjects` in `internal/eval/sandbox.go`;
+    `objects_circular_test.go`, `difftest/corpus/objects.styl`.
 
 - **N-081** · raised `2026-1231-0839-go-styl-n079-self-referring-properties` · closed 2026-12-31, `2026-1231-1209-go-styl-n081-exposed-variables-inside-values`
   What computes from a value uses the compile-time value of an exposed variable

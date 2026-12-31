@@ -272,7 +272,7 @@ func (ev *evaluator) blockSlot(s *ast.BlockSlot, ctx *execCtx) (*execCtx, []ast.
 		case *value.Hash:
 			// An object's keys are properties and selectors, written where the
 			// slot is, so they run in its own context.
-			stmts, err := objectStmts(t, s, 0)
+			stmts, err := ev.objectStmts(t, s, 0)
 			return ctx, stmts, err
 		case value.Null, *value.Null:
 			return ctx, nil, nil
@@ -320,19 +320,25 @@ const maxObjectDepth = 64
 //	  color red
 //	@media print
 //	  top 0
-func objectStmts(h *value.Hash, at *ast.BlockSlot, depth int) ([]ast.Stmt, error) {
+//
+// In a sandbox each of them counts as a statement here already: an object that is
+// in many places stands for its statements in every one of them.
+func (ev *evaluator) objectStmts(h *value.Hash, at *ast.BlockSlot, depth int) ([]ast.Stmt, error) {
 	if depth > maxObjectDepth {
 		return nil, fmt.Errorf("object nested more than %d levels deep", maxObjectDepth)
 	}
 	var out []ast.Stmt
 	for _, key := range h.Keys() {
+		if err := ev.tick(); err != nil {
+			return nil, err
+		}
 		v, _ := h.Get(key)
 		inner, ok := value.Deref(v).(*value.Hash)
 		if !ok {
 			out = append(out, &ast.Declaration{Property: key, Value: &ast.Const{Value: v}, Line: at.Line, Col: at.Col})
 			continue
 		}
-		body, err := objectStmts(inner, at, depth+1)
+		body, err := ev.objectStmts(inner, at, depth+1)
 		if err != nil {
 			return nil, err
 		}

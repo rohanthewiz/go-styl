@@ -72,7 +72,9 @@ Under active development -- consider this Alpha. The compiler currently supports
   (`theme.sizes.lg = 20px`), `'bg' in theme`, `for key, val in theme`,
   `merge`/`extend`, `contrast(fg, bg).ratio`, and `json('tokens.json',
   { hash: true })` (or one variable per leaf without the option). Objects are
-  shared by reference, as in Stylus; `clone()` copies one.
+  shared by reference, as in Stylus; `clone()` copies one. `==` compares their
+  keys, in any order, and values. One that contains itself (`o.self = o`) is fine,
+  and prints as `{self: {...}}`.
 - **Context built-ins**: `selector()`, `selectors()`, `selector-exists()`,
   `current-media()`, `define()`, `lookup()`, `add-property()`, `warn()`
   (routed to `Options.Warn`), and over an indented block `+prefix-classes('ui-')`
@@ -308,7 +310,7 @@ if errors.Is(err, styl.ErrLimit) {
 | `AllowImport` | all of `FS` | imports and file reads outside an allowlist |
 | `Timeout` / `Context` | 2s | wall-clock runaways |
 | `MaxSteps` | 1,000,000 statements | nested loops (each capped, but they multiply) — deterministic |
-| `MaxValueBytes` | 256 KiB | doubling bombs (`s = s + s`, `l = l l`) |
+| `MaxValueBytes` | 256 KiB | doubling bombs (`s = s + s`, `l = l l`, `o = {a: o, b: o}` when it is printed) |
 | `MaxSourceBytes` | 1 MiB (sheet + imports) | oversized input |
 | `MaxImports` | 256 | import fan-out |
 | `MaxOutputBytes` | 4 MiB (incl. `@extend` grafts) | small sheets that render huge |
