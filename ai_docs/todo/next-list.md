@@ -29,21 +29,21 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-090
+**Next ID:** N-091
 
 ## Open
 
 The upstream suite (`TestUpstreamSuite` in `difftest/`) is at 296 of 339. The
 others have a note with the reason in `difftest/upstream_known_diffs.txt`.
 
-- **N-080** · raised `2026-1231-0839-go-styl-n079-self-referring-properties` · value low
-  When an exposed variable (`Options.CustomProperties`) is assigned again, what
-  was made from its old value follows the new one: with `l = #fff`,
-  `m = 1px solid l`, `l = #000`, `--m` is `1px solid var(--l)`, so black, and
-  white in Stylus. The same goes for a rule above the second assignment. The CSS
-  is valid, and a theme may rely on it, so this needs a decision first. For
-  `:root` alone, `settleProps` could write out every stale reference instead of
-  only those in a circle.
+- **N-090** · raised `2026-1231-1328-go-styl-n080-references-stay-live` · value low
+  An exposed variable that is a plain copy of another isn't live: with
+  `accent = #00f`, `link = accent`, both in `CustomProperties`, `--link` is `#00f`
+  and not `var(--accent)`, so a theme that changes `--accent` doesn't reach it.
+  `1px solid accent` is live, and so is a copy that isn't exposed. `wrapVar` takes
+  the value out of the reference. Changing it changes the output for themes, so it
+  needs a decision. `TestCustomPropertyFromItself` ("a copy") and the README
+  (Runtime theming) have it as it is now.
 
 ## Roadmap
 
@@ -71,6 +71,16 @@ None.
 - **N-042** · declined `2026-0927-1838-go-styl-recovered-n040-n010-n011-n009`
   — `use()`. It loads a JavaScript plugin; go-styl reports a clear error
   and points at `Options.Globals` for passing Go values in.
+
+- **N-080** · declined `2026-1231-1328-go-styl-n080-references-stay-live` — writing out
+  references to the old value of an exposed variable that is assigned again.
+  With `l = #fff`, `m = 1px solid l`, `l = #000`, `--m` stays
+  `1px solid var(--l)`, so black, where Stylus gives white. Written out, a theme
+  that changes `--l` would no longer reach `m`, and for `:root` alone the rules
+  above the second assignment would differ from it. Of the sheets in the other
+  local projects, all 70 that can be compared render the same either way.
+  Recorded under README "Deliberate differences"; pinned by
+  `TestCustomPropertyAssignedAgain`.
 
 ## Closed
 
