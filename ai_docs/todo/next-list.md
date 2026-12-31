@@ -29,21 +29,20 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-091
+**Next ID:** N-092
 
 ## Open
 
 The upstream suite (`TestUpstreamSuite` in `difftest/`) is at 296 of 339. The
 others have a note with the reason in `difftest/upstream_known_diffs.txt`.
 
-- **N-090** · raised `2026-1231-1328-go-styl-n080-references-stay-live` · value low
-  An exposed variable that is a plain copy of another isn't live: with
-  `accent = #00f`, `link = accent`, both in `CustomProperties`, `--link` is `#00f`
-  and not `var(--accent)`, so a theme that changes `--accent` doesn't reach it.
-  `1px solid accent` is live, and so is a copy that isn't exposed. `wrapVar` takes
-  the value out of the reference. Changing it changes the output for themes, so it
-  needs a decision. `TestCustomPropertyFromItself` ("a copy") and the README
-  (Runtime theming) have it as it is now.
+- **N-091** · raised `2026-1231-1336-go-styl-n090-exposed-copies-live` · value medium
+  A built-in that only hands a value on drops the reference when an exposed variable
+  is the whole argument: `define('m', l, true)`, `push(k, l)`, `add-property('z', l)`,
+  `clone(l)` and `operate('||', false, l)` give the value and not `var(--l)`, and so
+  does `m = l || 2px`. In a list or a call it stays live (`push(k, foo(l))`). The
+  README (Runtime theming) says these built-ins keep a value live. `evalCall`
+  dereferences each argument, as the built-ins switch on its type.
 
 ## Roadmap
 
@@ -86,6 +85,14 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-090** · raised `2026-1231-1328-go-styl-n080-references-stay-live` · closed 2026-12-31, `2026-1231-1336-go-styl-n090-exposed-copies-live`
+  An exposed variable that is a plain copy of another refers to it: with
+  `link = accent`, `--link` is `var(--accent)`. Copying back (`m = l`, `l = m`)
+  changes nothing, and after a swap both have the right value, now also in lists.
+  - `copied` and `settleProps` in `internal/eval/customprops.go`;
+    `TestCustomPropertyCopy` and `TestCustomPropertyFromItself` in
+    `customprops_test.go`.
 
 - **N-089** · raised `2026-1231-1249-go-styl-n082-n084-n085-n087-n088-braces-objects-nesting` · closed 2026-12-31, `2026-1231-1307-go-styl-n089-deep-braces-memory`
   A sheet in braces takes the same memory however deep its blocks nest: a megabyte
