@@ -29,21 +29,12 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-078
+**Next ID:** N-079
 
 ## Open
 
-The upstream suite (`TestUpstreamSuite` in `difftest/`) is at 237 of 339. "Silent"
-means the sheet compiles without an error to different CSS.
-
-- **N-072** · raised `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax` · value low
-  The rest of the upstream suite. The cases still in
-  `difftest/upstream_known_diffs.txt` without a hand-written note mostly need
-  one small thing each: a rule or `@font-face` nested in `@page`, `@supports`
-  or an unknown at-rule, a one-line `f(n){ n > 100 }`, `{expr}` standing
-  alone in a selector in brace syntax, comments between a header and its
-  body, `@extend` of an attribute selector with an escaped comma. Differences
-  that are meant to stay should get a note, so the score can be read.
+The upstream suite (`TestUpstreamSuite` in `difftest/`) is at 296 of 339. The
+others have a note with the reason in `difftest/upstream_known_diffs.txt`.
 
 - **N-074** · raised `2026-1230-2328-go-styl-n073-returned-string-quotes` · value low
   `substr()` and `replace()` of a bare word give a string; Stylus gives a word.
@@ -59,6 +50,14 @@ means the sheet compiles without an error to different CSS.
   `.c[type='{d}']` with `d = "it's"` gives `.c[type='it's']`. Stylus doesn't
   interpolate there at all (it prints `{d}`), so this is go-styl's own. Strings
   in property values are fine (N-075, N-076).
+
+- **N-078** · raised `2026-1231-0817-go-styl-n072-upstream-suite` · value high
+  CSS's `min()`, `max()` and `clamp()` are computed at compile time although the
+  units can't be compared: `width min(100%, 500px)` gives `100%`, and
+  `clamp(1rem, 2vw + 1rem, 3rem)` gives `clamp(1rem, 3vw, 3rem)`. No error, and the
+  same in Stylus. One local project writes `width unquote("min(620px, 92vw)")`
+  to get around it. A call whose units don't convert into each other could stay
+  as written, like `calc()`.
 
 ## Roadmap
 
@@ -91,6 +90,18 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-072** · raised `2026-1230-1459-go-styl-n061-n062-n063-kwargs-blocks-syntax` · closed 2026-12-31, `2026-1231-0817-go-styl-n072-upstream-suite`
+  The rest of the upstream suite: 237 → 296 of 339, about 14 of them by erasing
+  more formatting in the comparison. Each of the other 43 has a note. Changed for
+  existing sheets, all as in Stylus: `match()` returns the matches or null,
+  `unshift()` adds one value at a time, `:=` is `?=`, a literal `@import` keeps
+  its quotes, `arguments` of a call with one list is that list.
+  - `evalAtBody` in `internal/eval/m5.go`, `internal/eval/resolve.go` (imports),
+    `isLoneInterp` in `internal/parser/braces.go`, `evalCache` in
+    `internal/eval/context.go`; `at_rules_test.go`, `import_paths_test.go`,
+    `casts_test.go`, `builtins_upstream_test.go`, `selector_lists_test.go`,
+    `brace_interp_test.go`.
 
 - **N-076** · raised `2026-1230-2333-go-styl-n075-string-own-quote` · closed 2026-12-30, `2026-1230-2348-go-styl-n076-lone-trailing-backslash`
   A string cut in the middle of an escape prints with its lone last backslash
