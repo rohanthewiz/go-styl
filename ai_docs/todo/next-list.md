@@ -45,13 +45,6 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   `:root` alone, `settleProps` could write out every stale reference instead of
   only those in a circle.
 
-- **N-084** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · value low
-  `+cache(l)` with an exposed variable has `var(--l)` as its key, so after `l` is
-  assigned again it reuses the block made for the old value: a `width l * 2` stays
-  `2px` where it should be `4px`. The key needs the value as well as the reference.
-  The value alone isn't enough, because a block for `1px` and a live one for
-  `var(--l)` are not the same. `evalCache` in `internal/eval/context.go`.
-
 - **N-087** · raised `2026-1231-1229-go-styl-n083-n086-circular-objects-sandbox-memory` · value low
   An object literal after another item of a list isn't read as one: `c = 1 {z: 1}`
   prints `c = 1{z:1}` into the CSS, without an error, and `c = (1 {z: 1})` is a
@@ -89,6 +82,12 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-084** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
+  The key of `+cache(l)` has the value of an exposed variable as well as the
+  reference, so a block made for its old value isn't used again.
+  - `Key` in `internal/value/print.go`; `TestCacheKeyOfExposedVariable` in
+    `concrete_test.go`.
 
 - **N-085** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
   An object prints and compares with the values of the exposed variables in it:

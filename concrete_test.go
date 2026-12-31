@@ -193,6 +193,35 @@ func TestExposedObject(t *testing.T) {
 	}
 }
 
+// +cache() reuses a block when its key is the same. For an exposed variable that
+// takes the reference and the value: the block prints one and computes from the
+// other (N-084).
+func TestCacheKeyOfExposedVariable(t *testing.T) {
+	const mixin = "size(w)\n  +cache(w)\n    width w\n    height sum(w) * 2\n"
+	for _, c := range []struct{ name, body, want string }{
+		{"same value", ".a\n  size(l)\n.b\n  size(l)\n", ".a,.b{width:var(--l);height:2px}"},
+		{"assigned again", ".a\n  size(l)\nl = 2px\n.b\n  size(l)\n.c\n  size(l)\n",
+			".a{width:var(--l);height:2px}.b,.c{width:var(--l);height:4px}"},
+		{"and back", ".a\n  size(l)\nl = 2px\n.b\n  size(l)\nl = 1px\n.c\n  size(l)\n",
+			".a,.c{width:var(--l);height:2px}.b{width:var(--l);height:4px}"},
+		{"not the plain value", ".a\n  size(l)\n.b\n  size(1px)\n", ".a{width:var(--l);height:2px}.b{width:1px;height:2px}"},
+		{"in a list", ".a\n  size(l 1px)\nl = 2px\n.b\n  size(l 1px)\n",
+			".a{width:var(--l) 1px;height:4px}.b{width:var(--l) 1px;height:6px}"},
+	} {
+		got, err := exposed(t, mixin+c.body, true)
+		if err != nil || got != c.want {
+			t.Errorf("%s:\ngot  %s, %v\nwant %s", c.name, got, err, c.want)
+		}
+	}
+
+	const inside = "size(o)\n  +cache(o)\n    width o.w\n    height o.w + 1\n    top 'x' + o.c\n"
+	got, err := exposed(t, inside+".a\n  size({w: l, c: foo(l)})\n.b\n  size({w: l, c: foo(l)})\n.c\n  size({w: 1px, c: foo(1px)})\nl = 2px\n.d\n  size({w: l, c: foo(l)})\n", true)
+	want := ".a,.b{width:var(--l);height:2px;top:'xfoo(1px)'}.c{width:1px;height:2px;top:'xfoo(1px)'}.d{width:var(--l);height:3px;top:'xfoo(2px)'}"
+	if err != nil || got != want {
+		t.Errorf("object:\ngot  %s, %v\nwant %s", got, err, want)
+	}
+}
+
 // A reference inside text can't be written out later, so text made of a variable
 // that is then assigned from it would make its custom property circular.
 func TestCustomPropertyFromItselfAsText(t *testing.T) {

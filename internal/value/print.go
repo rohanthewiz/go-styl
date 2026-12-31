@@ -33,6 +33,7 @@ const maxObjectText = 1 << 20
 type printer struct {
 	out    []byte
 	pretty bool
+	key    bool // see Key
 
 	// open holds the objects being printed: the one at hand and those around it.
 	// An object that is met again inside itself is in there. One that merely
@@ -52,7 +53,34 @@ func printValue(v Value, pretty bool) string {
 	return string(p.out)
 }
 
+// Key is text that two values share only when they print alike now and still do
+// after an exposed variable in them is assigned again. It has both the reference
+// and the value, with \x00 between them, which no source has:
+//
+//	1px               1px
+//	l, exposed        var(--l) 1px
+//	the same, later   var(--l) 2px
+func Key(v Value) string {
+	p := printer{pretty: true, key: true}
+	p.write(v)
+	return string(p.out)
+}
+
 func (p *printer) write(v Value) {
+	if p.key {
+		switch t := v.(type) {
+		case *Var:
+			p.out = append(append(p.out, t.CSS(true)...), 0)
+			p.write(t.Inner)
+			return
+		case *Ident:
+			if t.Call != nil {
+				p.out = append(append(p.out, t.Name...), 0)
+				p.out = append(p.out, t.Call.Plain().Name...)
+				return
+			}
+		}
+	}
 	switch t := v.(type) {
 	case *List:
 		sep := " "

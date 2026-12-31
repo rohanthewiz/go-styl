@@ -498,10 +498,13 @@ func (ev *evaluator) evalBlockMixinCall(s *ast.MixinCall, cl *Closure, ctx *exec
 //	  size(10px)
 //
 // The mixin it is used in is part of the key, and so is the @media around the
-// call, since a rule can't be extended from another one. As in Stylus, the first
-// use runs the block below the current selector and a placeholder, which is what
-// the others extend. That covers the rules nested in the block as well, so a
-// +cache() in there adds nothing and just runs its block.
+// call, since a rule can't be extended from another one. An exposed variable counts
+// with its name and its value (value.Key). A block for var(--w) is not the one for
+// 10px. It isn't the one for an earlier --w either, as it can compute from the value.
+//
+// As in Stylus, the first use runs the block below the current selector and a
+// placeholder, which is what the others extend. That covers the rules nested in the
+// block as well, so a +cache() in there adds nothing and just runs its block.
 func (ev *evaluator) evalCache(s *ast.MixinCall, ctx *execCtx) error {
 	args, err := ev.mixinArgs(s, ctx.scope)
 	if err != nil {
@@ -512,7 +515,7 @@ func (ev *evaluator) evalCache(s *ast.MixinCall, ctx *execCtx) error {
 	}
 	key := ctx.media + "\x00" + ctx.mixin
 	for _, a := range args.items {
-		key += "\x00" + a.CSS(true)
+		key += "\x00" + value.Key(a)
 	}
 	placeholder := "$cache-placeholder-for-"
 	if id, ok := ev.cached[key]; ok {
