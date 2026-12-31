@@ -29,7 +29,7 @@ session's attempt to compile cema's stylesheets with go-styl.
 - Nothing leaves Open or Roadmap without a line in another section.
 - Open and Roadmap stay in ID order.
 
-**Next ID:** N-080
+**Next ID:** N-082
 
 ## Open
 
@@ -51,12 +51,22 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   interpolate there at all (it prints `{d}`), so this is go-styl's own. Strings
   in property values are fine (N-075, N-076).
 
-- **N-079** · raised `2026-1231-0828-go-styl-n078-css-math-functions` · value low
-  An exposed variable (`Options.CustomProperties`) that is assigned again from
-  itself in a list or an unknown function refers to itself: `l = 1px`, then
-  `l = l 2px` prints `--l: var(--l) 2px`, which is invalid in the browser. In
-  `min()`, `max()` and `clamp()` the old value is written out (N-078,
-  `evaluator.inlined`). `styl migrate` isn't affected.
+- **N-080** · raised `2026-1231-0839-go-styl-n079-self-referring-properties` · value low
+  When an exposed variable (`Options.CustomProperties`) is assigned again, what
+  was made from its old value follows the new one: with `l = #fff`,
+  `m = 1px solid l`, `l = #000`, `--m` is `1px solid var(--l)`, so black, and
+  white in Stylus. The same goes for a rule above the second assignment. The CSS
+  is valid, and a theme may rely on it, so this needs a decision first. For
+  `:root` alone, `settleProps` could write out every stale reference instead of
+  only those in a circle.
+
+- **N-081** · raised `2026-1231-0839-go-styl-n079-self-referring-properties` · value low
+  A built-in resolves an exposed variable that is an argument, but not one inside
+  a list or a CSS call: `min(l 2px)` and `sum(l 2px)` are errors ("must be a
+  number, got unit"), `join(', ', 1px (l 2px))` gives `'1px, var(--l) 2px'`, and
+  `'x' + foo(l)` gives `'xfoo(var(--l))'`. The README says built-ins use the
+  compile-time value. The catch: `push()` and the like should keep the items
+  live, so this can't be done for all of them alike.
 
 ## Roadmap
 
@@ -89,6 +99,13 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-079** · raised `2026-1231-0828-go-styl-n078-css-math-functions` · closed 2026-12-31, `2026-1231-0839-go-styl-n079-self-referring-properties`
+  A custom property never refers to itself. The old value is written out in the
+  variable's own new one, and, through `t = l 2px`, `l = t` or two variables that
+  refer to each other, wherever a reference closes a circle.
+  - `settleProps` in `internal/eval/customprops.go`, `value.CSSCall`,
+    `valueSize` in `internal/eval/sandbox.go`; `customprops_test.go`.
 
 - **N-078** · raised `2026-1231-0817-go-styl-n072-upstream-suite` · closed 2026-12-31, `2026-1231-0828-go-styl-n078-css-math-functions`
   `min()`, `max()` and `clamp()` stay in the CSS when their units don't convert
