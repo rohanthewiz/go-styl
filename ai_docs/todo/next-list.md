@@ -64,7 +64,7 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   `concrete` leaves objects alone because they are shared by reference. An object
   can contain itself (N-083), so this walk needs a guard as well.
 
-- **N-087** · raised `2026-1231-1221-go-styl-n083-n086-circular-objects-sandbox-memory` · value low
+- **N-087** · raised `2026-1231-1229-go-styl-n083-n086-circular-objects-sandbox-memory` · value low
   An object literal after another item of a list isn't read as one: `c = 1 {z: 1}`
   prints `c = 1{z:1}` into the CSS, without an error, and `c = (1 {z: 1})` is a
   syntax error. In Stylus both are a list of two. Inside an object
@@ -102,7 +102,7 @@ None.
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
 
-- **N-086** · raised and closed 2026-12-31, `2026-1231-1221-go-styl-n083-n086-circular-objects-sandbox-memory`
+- **N-086** · raised and closed 2026-12-31, `2026-1231-1229-go-styl-n083-n086-circular-objects-sandbox-memory`
   A `Sandbox` bounds the memory of a compile. All values together may take 1024
   times `MaxValueBytes`, and all rules 16 times `MaxOutputBytes`; both are counted
   as they are made. Where one step can multiply text (arguments, interpolation,
@@ -113,7 +113,7 @@ are recorded in the session docs.
   - `made`, `wrote`, `roomFor` and `checkOperands` in `internal/eval/sandbox.go`;
     `TestSandboxMemory` in `sandbox_test.go`.
 
-- **N-083** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1221-go-styl-n083-n086-circular-objects-sandbox-memory`
+- **N-083** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1229-go-styl-n083-n086-circular-objects-sandbox-memory`
   An object that contains itself no longer ends the process: it prints
   `{self: {...}}`, and `==`, `clone()` and a deep `merge()` come to an end. A
   sandbox also notices when a few shared objects stand for gigabytes of text
