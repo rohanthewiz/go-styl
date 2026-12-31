@@ -33,6 +33,30 @@ func strVal(v value.Value) string {
 	return v.CSS(true)
 }
 
+// plainWord returns v as a bare word. The text of a CSS call, foo(a), is an
+// Ident too, but it isn't a word: Stylus rejects a call where these functions
+// want text, and go-styl handles it as unquoted text.
+func plainWord(v value.Value) (*value.Ident, bool) {
+	id, ok := v.(*value.Ident)
+	return id, ok && !strings.Contains(id.Name, "(")
+}
+
+// sameKind returns text computed from v as the kind of value v is, as in
+// Stylus: a word gives a word, a string gives a string with its quotes, and
+// anything else gives unquoted text. The two unquoted forms print alike, but
+// type() tells them apart, and so does split(), whose parts are what it split.
+func sameKind(v value.Value, text string) value.Value {
+	if _, ok := plainWord(v); ok {
+		return computedWord(text)
+	}
+	return &value.Str{Val: text, Quote: quoteOf(v)}
+}
+
+// computedWord is a word that a built-in made (see value.Ident.Computed).
+func computedWord(text string) *value.Ident {
+	return &value.Ident{Name: text, Computed: true}
+}
+
 func unquote(args []value.Value) (value.Value, error) {
 	if err := wantArgs("unquote", args, 1); err != nil {
 		return nil, err
@@ -83,20 +107,25 @@ func sprintf(args []value.Value) (value.Value, error) {
 	return &value.Str{Val: b.String(), Quote: 0}, nil
 }
 
+// caseFn makes uppercase() and lowercase(), which Stylus doesn't have. They take
+// a word as well as a string, so that the parts of a word can be capitalized:
+// uppercase(substr(w, 0, 1)) + substr(w, 1).
 func caseFn(fn string, f func(string) string) Func {
 	return func(args []value.Value) (value.Value, error) {
 		if err := wantArgs(fn, args, 1); err != nil {
 			return nil, err
 		}
-		s, ok := args[0].(*value.Str)
-		if !ok {
+		_, isStr := args[0].(*value.Str)
+		_, isWord := plainWord(args[0])
+		if !isStr && !isWord {
 			return nil, fmt.Errorf("%s() argument must be a string, got %s", fn, args[0].TypeName())
 		}
-		return &value.Str{Val: f(s.Val), Quote: s.Quote}, nil
+		return sameKind(args[0], f(strVal(args[0]))), nil
 	}
 }
 
-// substr(str, start, [length]) returns a substring (runes), Stylus-style.
+// substr(val, start, [length]) returns a substring (runes), Stylus-style. Part of
+// a word is a word.
 func substr(args []value.Value) (value.Value, error) {
 	if len(args) < 2 || len(args) > 3 {
 		return nil, fmt.Errorf("substr() expects 2 or 3 arguments, got %d", len(args))
@@ -130,9 +159,12 @@ func substr(args []value.Value) (value.Value, error) {
 			end = start
 		}
 	}
-	return &value.Str{Val: string(runes[start:end]), Quote: quoteOf(args[0])}, nil
+	return sameKind(args[0], string(runes[start:end])), nil
 }
 
+// replace(pattern, replacement, val) replaces every occurrence of pattern in
+// val. The result is what val was, whatever the other two are: a word stays a
+// word.
 func replace(args []value.Value) (value.Value, error) {
 	if err := wantArgs("replace", args, 3); err != nil {
 		return nil, err
@@ -140,7 +172,7 @@ func replace(args []value.Value) (value.Value, error) {
 	s := strVal(args[2])
 	old := strVal(args[0])
 	with := strVal(args[1])
-	return &value.Str{Val: strings.ReplaceAll(s, old, with), Quote: quoteOf(args[2])}, nil
+	return sameKind(args[2], strings.ReplaceAll(s, old, with)), nil
 }
 
 // split(delim, val) cuts val at each delim into a space list, as in Stylus. The
@@ -159,7 +191,7 @@ func split(args []value.Value) (value.Value, error) {
 	items := make([]value.Value, len(parts))
 	for i, p := range parts {
 		if isWord {
-			items[i] = &value.Ident{Name: p}
+			items[i] = computedWord(p)
 		} else {
 			items[i] = quoted(p)
 		}
@@ -262,5 +294,5 @@ func slice(args []value.Value) (value.Value, error) {
 	if _, isStr := args[0].(*value.Str); isStr {
 		return &value.Str{Val: string(runes[start:end]), Quote: quoteOf(args[0])}, nil
 	}
-	return &value.Ident{Name: string(runes[start:end])}, nil
+	return computedWord(string(runes[start:end])), nil
 }

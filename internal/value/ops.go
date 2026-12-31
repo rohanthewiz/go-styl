@@ -182,7 +182,10 @@ func ColorArith(op string, c *Color, rhs Value) (Value, error) {
 
 // Truthy reports a value's boolean interpretation, following Stylus semantics:
 // null, false, 0, "" and an empty list or object are falsy; everything else is
-// truthy.
+// truthy. One case differs: an empty word that a built-in made, as in
+// substr(abc, 3), is falsy like the empty string. In Stylus it is true, so
+// `substr(name, 4) or x` can't work there, and a function that calls itself with
+// the rest of a word never ends.
 func Truthy(v Value) bool {
 	switch x := Deref(v).(type) {
 	case Null:
@@ -196,7 +199,7 @@ func Truthy(v Value) bool {
 	case *Str:
 		return x.Val != ""
 	case *Ident:
-		return x.Ref != Absent
+		return x.Ref != Absent && !(x.Computed && x.Name == "")
 	case *Hash:
 		// An empty object is falsy, as in Stylus (Object#toBoolean is its
 		// length).

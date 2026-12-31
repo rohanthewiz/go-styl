@@ -543,6 +543,11 @@ block of rules, `+cache(key)` in a mixin (writes its block once per key, then
 **String** — `unquote(s)` `quote(s)`; `s(fmt, args…)` (sprintf-style);
 `uppercase(s)` `lowercase(s)`; `substr(s, start[, len])`;
 `replace(find, repl, s)`; `split(delim, s)` ⇒ a space list.
+These and `slice` give what `s` was: of a string a string, of a bare word a word
+(`type(substr(abc, 1))` ⇒ `'ident'`). A word made this way joins anything
+(`substr(abc, 1) + 10px` ⇒ `bc10px`), is a color when it spells one
+(`substr(xred, 1) == red`, not `== 'red'`), has `length()` 1, is false when empty,
+and is no number until `convert(substr(x10px, 1))`.
 Strings from `join` `split` `typeof` `unit(n)` print in single quotes
 (`join('-', a b)` ⇒ `'a-b'`; `split('-', a-b)`, of a bare word, ⇒ `a b`). For
 plain CSS use `unquote()`: `transition-property unquote(join(', ', props))`.

@@ -1148,8 +1148,13 @@ func (ev *evaluator) evalIndex(ix *ast.Index, scope *Scope) (value.Value, error)
 
 	pick := func(n value.Value) (value.Value, error) {
 		num, ok := value.Deref(n).(*value.Number)
-		if _, isStr := value.Deref(n).(*value.Str); isStr {
+		switch key := value.Deref(n).(type) {
+		case *value.Str:
 			return value.Null{}, nil // a key, which only an object can have
+		case *value.Ident:
+			if key.Computed { // likewise; any other word may be a misspelled index
+				return value.Null{}, nil
+			}
 		}
 		if !ok {
 			return nil, fmt.Errorf("list index must be a number, got %s", n.TypeName())
@@ -1316,8 +1321,13 @@ func (ev *evaluator) evalBinary(b *ast.Binary, scope *Scope) (value.Value, error
 //
 // (A string on the left has been handled by evalBinary.) Stylus also joins a
 // number to a word, so a misspelled variable in `gpa + 10px` gives gpa10px;
-// here that is an error.
+// here that is an error. A word that a built-in computed can't be a misspelled
+// name, so it joins anything: substr(abc, 1) + 10px is bc10px, as in Stylus.
 func arith(op string, l, r value.Value) (value.Value, error) {
+	if id, ok := l.(*value.Ident); ok && op == "+" && id.Computed && !addsAsColor(id, r) {
+		// The result is computed too, so a chain keeps joining: w + x + 10px.
+		return &value.Ident{Name: id.Name + concatText(r), Computed: true}, nil
+	}
 	switch a := l.(type) {
 	case *value.Number:
 		switch b := r.(type) {
@@ -1346,6 +1356,21 @@ func arith(op string, l, r value.Value) (value.Value, error) {
 		}
 	}
 	return nil, fmt.Errorf("cannot apply %q to %s and %s", op, l.TypeName(), r.TypeName())
+}
+
+// addsAsColor reports whether l + r is a sum of colors, for a word l. A computed
+// word that spells a color is one, as in Stylus: substr(xred, 1) + 5 is #ff0505.
+// That only makes sense with a number or a color on the right; with any other
+// text the two are joined (red-dark), where Stylus reports an error.
+func addsAsColor(l *value.Ident, r value.Value) bool {
+	if _, ok := asColor(l); !ok {
+		return false
+	}
+	if _, ok := r.(*value.Number); ok {
+		return true
+	}
+	_, ok := asColor(r)
+	return ok
 }
 
 // asColor returns v as a color when it is one or names one (`red`).

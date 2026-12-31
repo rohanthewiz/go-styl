@@ -113,13 +113,14 @@ func biSelector(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) (value
 	case 0:
 	case 1:
 		switch a := args[0].(type) {
-		case *value.Str:
+		case *value.Str, *value.Ident:
+			sel, _ := textOf(a)
 			// Stylus returns a selector without a reference unchanged, rather
 			// than nesting it under the current one.
-			if !strings.Contains(a.Val, "&") && !hasSelectorRef(a.Val) {
-				return &value.Str{Val: a.Val, Quote: '\''}, nil
+			if !strings.Contains(sel, "&") && !hasSelectorRef(sel) {
+				return &value.Str{Val: sel, Quote: '\''}, nil
 			}
-			levels = []string{a.Val}
+			levels = []string{sel}
 		case *value.List:
 			parts, err := selectorStrings(a.Items)
 			if err != nil {
@@ -156,16 +157,16 @@ func biSelector(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) (value
 	return &value.Str{Val: strings.Join(sels, ","), Quote: '\''}, nil
 }
 
-// selectorStrings requires every value to be a string and returns their
-// contents.
+// selectorStrings requires every value to be a string or a word and returns
+// their contents.
 func selectorStrings(vs []value.Value) ([]string, error) {
 	out := make([]string, len(vs))
 	for i, v := range vs {
-		s, ok := value.Deref(v).(*value.Str)
+		s, ok := textOf(value.Deref(v))
 		if !ok {
 			return nil, fmt.Errorf("selector() expects strings, got %s", v.TypeName())
 		}
-		out[i] = s.Val
+		out[i] = s
 	}
 	return out, nil
 }
@@ -291,13 +292,23 @@ func biLookup(_ *evaluator, _ *ast.Call, args []value.Value, scope *Scope) (valu
 // nameArg reads a variable or property name argument. Stylus requires a
 // string; an unquoted ident is accepted too.
 func nameArg(fn string, v value.Value) (string, error) {
-	switch x := v.(type) {
-	case *value.Str:
-		return x.Val, nil
-	case *value.Ident:
-		return x.Name, nil
+	if s, ok := textOf(v); ok {
+		return s, nil
 	}
 	return "", fmt.Errorf("%s() name must be a string, got %s", fn, v.TypeName())
+}
+
+// textOf is the text of a string or a word. Where a built-in wants text, Stylus
+// takes either (its assertString), and a word is what replace() and the like
+// make of a word.
+func textOf(v value.Value) (text string, ok bool) {
+	switch x := v.(type) {
+	case *value.Str:
+		return x.Val, true
+	case *value.Ident:
+		return x.Name, true
+	}
+	return "", false
 }
 
 // --- add-property() ---
@@ -399,18 +410,23 @@ func biOperate(ev *evaluator, _ *ast.Call, args []value.Value, scope *Scope) (va
 
 // biConvert implements convert(str): the value a string spells, so
 // convert("10px") is the number 10px and convert("1, 2") a comma list. A string
-// that is no expression becomes a word.
+// that is no expression becomes a word. A computed word is read in the same way,
+// since convert(substr(x10px, 1)) is how to get the number out of a name; any
+// other word is returned as it is.
 func biConvert(ev *evaluator, _ *ast.Call, args []value.Value, scope *Scope) (value.Value, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("convert() expects 1 argument, got %d", len(args))
 	}
-	s, ok := args[0].(*value.Str)
+	if id, isWord := args[0].(*value.Ident); isWord && !id.Computed {
+		return id, nil
+	}
+	text, ok := textOf(args[0])
 	if !ok {
 		return args[0], nil
 	}
-	e, err := parser.ParseExpr(s.Val, 0)
+	e, err := parser.ParseExpr(text, 0)
 	if err != nil {
-		return &value.Ident{Name: s.Val}, nil
+		return &value.Ident{Name: text}, nil
 	}
 	return ev.evalExpr(e, scope)
 }
@@ -614,7 +630,7 @@ func biJSON(ev *evaluator, _ *ast.Call, args []value.Value, scope *Scope) (value
 	if len(args) < 1 || len(args) > 3 {
 		return nil, fmt.Errorf("json() expects 1 to 3 arguments, got %d", len(args))
 	}
-	p, ok := args[0].(*value.Str)
+	jsonPath, ok := textOf(args[0])
 	if !ok {
 		return nil, fmt.Errorf("json() path must be a string, got %s", args[0].TypeName())
 	}
@@ -630,7 +646,7 @@ func biJSON(ev *evaluator, _ *ast.Call, args []value.Value, scope *Scope) (value
 		return ok && value.Truthy(v)
 	}
 
-	data, _, found, err := ev.readAsset("json", p.Val)
+	data, _, found, err := ev.readAsset("json", jsonPath)
 	if err != nil {
 		return nil, err
 	}
@@ -638,17 +654,17 @@ func biJSON(ev *evaluator, _ *ast.Call, args []value.Value, scope *Scope) (value
 		if optTrue("optional") {
 			return value.Null{}, nil
 		}
-		return nil, fmt.Errorf("json(): failed to locate %q", p.Val)
+		return nil, fmt.Errorf("json(): failed to locate %q", jsonPath)
 	}
 	doc, err := decodeOrderedJSON(data)
 	if err != nil {
-		return nil, fmt.Errorf("json(%q): %w", p.Val, err)
+		return nil, fmt.Errorf("json(%q): %w", jsonPath, err)
 	}
 
 	if opts != nil {
 		h, ok := ev.jsonToValue(doc, !optTrue("leave-strings")).(*value.Hash)
 		if !ok {
-			return nil, fmt.Errorf("json(%q): the file must hold a JSON object", p.Val)
+			return nil, fmt.Errorf("json(%q): the file must hold a JSON object", jsonPath)
 		}
 		return h, nil
 	}
@@ -665,7 +681,7 @@ func biJSON(ev *evaluator, _ *ast.Call, args []value.Value, scope *Scope) (value
 	}
 	root, ok := doc.(*jsonObject)
 	if !ok {
-		return nil, fmt.Errorf("json(%q): the file must hold a JSON object", p.Val)
+		return nil, fmt.Errorf("json(%q): the file must hold a JSON object", jsonPath)
 	}
 	ev.defineJSONVars(root, namePrefix, "", target)
 	return value.Null{}, nil

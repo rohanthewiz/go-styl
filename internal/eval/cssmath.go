@@ -235,6 +235,13 @@ func keepMinMax(name string, args []value.Value) (operands []value.Value, keep b
 				return nil, false, notANumber(name, i, a)
 			}
 			keep = true
+		case *value.Ident:
+			// A word is most likely a misspelled variable, unless a built-in
+			// computed it: then it is text, like the unquoted string above.
+			if !t.Computed && !isCSSMath(a) {
+				return nil, false, notANumber(name, i, a)
+			}
+			keep = true
 		default:
 			if !isCSSMath(a) {
 				return nil, false, notANumber(name, i, a)

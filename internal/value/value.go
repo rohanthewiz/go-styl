@@ -53,11 +53,17 @@ type Str struct {
 //
 // Call is set when Name is the text of a CSS call that refers to exposed
 // variables, such as foo(var(--x)).
+//
+// Computed is set when a built-in made the word from other text, as substr()
+// and replace() do. An author can misspell a name but not a computed word, so
+// the checks that catch a misspelled variable leave it alone: `gpa + 10px` is an
+// error, `substr(abc, 1) + 10px` is bc10px.
 type Ident struct {
-	Name string
-	Ref  any
-	Kind string
-	Call *CSSCall
+	Name     string
+	Ref      any
+	Kind     string
+	Call     *CSSCall
+	Computed bool
 }
 
 // CSSCall is what the text of a CSS call was made from. A list still has its Var

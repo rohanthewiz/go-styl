@@ -1068,7 +1068,13 @@ CSS, go-styl chooses differently on purpose:
   in `w`.
 - **A word and a number don't add up.** `gpa + 10px` and `gpa - 10px`, with `gpa`
   misspelled, are errors; Stylus prints `gpa10px` and `gpa -10px`. A word joins a string or another word
-  (`icon- + name`) as in Stylus.
+  (`icon- + name`) as in Stylus. A word that a built-in made can't be misspelled,
+  so it joins a number too: `substr(abc, 1) + 10px` is `bc10px`.
+- **An empty word is false.** `substr(name, 4) or x` is `x` when nothing is left of
+  the word `name`; in Stylus an empty word is true, though an empty string is
+  false.
+- **`uppercase()` and `lowercase()` exist.** They take a string or a word; Stylus
+  prints the call.
 - **Ranges keep their unit.** `1px..3px` is `1px 2px 3px`; Stylus gives `1 2 3`.
 - **`!important` belongs to the declaration.** In
   `color x ? red : blue !important` both colors get it; Stylus only gives it to

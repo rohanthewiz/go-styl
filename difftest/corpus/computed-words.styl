@@ -1,0 +1,37 @@
+// The words that built-ins make of a word: what kind of value they are, and how
+// they join and compare.
+name = btn-red
+size = replace('w', '', w-10)
+
+.kind
+  a type(substr(abc, 1)) type(substr('abc', 1)) type(substr(unquote('abc'), 1))
+  b type(replace('a', 'b', abc)) type(replace('a', 'b', 'abc'))
+  c split('-', replace('x', 'y', x-b))
+  d split('-', replace('x', 'y', 'x-b'))
+  e length(substr(abc, 1)) length(substr('abc', 1))
+
+.join
+  a substr(abc, 1) + 10px
+  b slice(abc, 1) + 10px
+  c split('-', a-b)[0] + 10px
+  d substr(abc, 1) + x + 10px
+  e 'x' + substr(abc, 1)
+  f icon- + substr(abc, 1)
+  g size + 5
+
+// One that spells a color is a color.
+.color
+  a type(substr(name, 4))
+  b substr(name, 4) == red
+  c substr(name, 4) == 'red'
+  d darken(substr(name, 4), 10%)
+  e substr(name, 4) + 5
+
+.text
+  a convert(substr(x10px, 1)) + 5
+  b selector(substr(name, 0, 3), 'b')
+  c unquote(substr(abc, 1))
+  d s('%s', substr(abc, 1))
+
+.{replace('red', 'big', name)}
+  color substr(name, 4)
