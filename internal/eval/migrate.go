@@ -1028,7 +1028,7 @@ func (m *migrator) mixinCall(s *ast.MixinCall, mc *mctx) error {
 	defer m.ev.enterCall(s.Name)()
 
 	fscope := cl.Scope.Child()
-	if err := m.ev.bindParams(fscope, cl.Def.Params, args); err != nil {
+	if err := m.ev.bindParams(fscope, cl.Def, args); err != nil {
 		return err
 	}
 	fctx := &execCtx{scope: fscope, file: cl.File, mixin: cl.Def.Name, block: newPassedBlock(s.Block, ec),

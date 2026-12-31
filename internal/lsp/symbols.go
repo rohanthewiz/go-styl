@@ -59,14 +59,7 @@ func outline(stmts []ast.Stmt, lines []string) []DocumentSymbol {
 				out = append(out, sym("@"+n.Name+" "+n.Params, "", symNamespace, n.Line, n.Body, outline(n.Body, lines)))
 			}
 		case *ast.FuncDef:
-			params := make([]string, len(n.Params))
-			for i, p := range n.Params {
-				params[i] = p.Name
-				if p.Rest {
-					params[i] += "..."
-				}
-			}
-			out = append(out, sym(n.Name, "("+strings.Join(params, ", ")+")", symFunction, n.Line, n.Body, nil))
+			out = append(out, sym(n.Name, n.ParamList(), symFunction, n.Line, n.Body, nil))
 		case *ast.Assignment:
 			out = append(out, sym(n.Name, "", symVariable, n.Line, nil, nil))
 		case *ast.If:

@@ -437,6 +437,8 @@ stack(props...)                    // rest param collects remaining args as a li
 ```
 
 Parameters support defaults (`h = w`) and a single trailing rest param (`props...`).
+A parameter without a default must get an argument, or compilation stops;
+`h = null` makes it optional.
 Every body also has `arguments`: all values passed, plus the defaults that filled
 in. Both print with spaces after `m(1px, 2px)`, and with commas after
 `m 1px, 2px` or when every argument has several parts (`stack(color 0.2s, …)`).

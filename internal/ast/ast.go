@@ -5,7 +5,11 @@
 // side of declarations, assignments, and call arguments.
 package ast
 
-import "github.com/rohanthewiz/go-styl/internal/token"
+import (
+	"strings"
+
+	"github.com/rohanthewiz/go-styl/internal/token"
+)
 
 // Stmt is a block-level statement node.
 type Stmt interface{ stmtNode() }
@@ -68,6 +72,19 @@ type FuncDef struct {
 	Params    []Param
 	Body      []Stmt
 	Line, Col int // 1-based source position
+}
+
+// ParamList is the parameters as the definition writes them, in parentheses
+// and without their defaults: `(a, b, rest...)`.
+func (f *FuncDef) ParamList() string {
+	names := make([]string, len(f.Params))
+	for i, p := range f.Params {
+		names[i] = p.Name
+		if p.Rest {
+			names[i] += "..."
+		}
+	}
+	return "(" + strings.Join(names, ", ") + ")"
 }
 
 // MixinCall invokes a function/mixin in statement position (emitting its body),

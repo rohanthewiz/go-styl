@@ -630,7 +630,7 @@ func (ev *evaluator) invoke(name string, cl *Closure, args callArgs, emit *execC
 	defer ev.enterCall(name)()
 
 	fscope := cl.Scope.Child()
-	if err := ev.bindParams(fscope, cl.Def.Params, args); err != nil {
+	if err := ev.bindParams(fscope, cl.Def, args); err != nil {
 		return nil, err
 	}
 	// Body statements' positions refer to the definition site, so error
@@ -682,14 +682,28 @@ func (ev *evaluator) invoke(name string, cl *Closure, args callArgs, emit *execC
 // An argument passed by name goes to that parameter, and the others fill the
 // remaining parameters in order. As in Stylus it isn't among `arguments`.
 //
+// A parameter that gets no argument and has no default is an error, as in
+// Stylus. Binding it to null instead would print a declaration without a value
+// (`y: ;`), far from the call that caused it. Passing null is still allowed, so
+// `b = null` in the definition is how a mixin makes b optional.
+//
 // `arguments` is bound last, so a default can't refer to it, and it is an
 // ordinary variable: a body may push() to it or rebind it.
-func (ev *evaluator) bindParams(scope *Scope, params []ast.Param, args callArgs) error {
+func (ev *evaluator) bindParams(scope *Scope, def *ast.FuncDef, args callArgs) error {
+	// Unknown names are looked for before anything is bound. A misspelled name
+	// also leaves its parameter without an argument, and of the two errors for
+	// `pad(tpo: 1px)`, only `no parameter named "tpo"` points at the typo.
+	for _, n := range args.named {
+		if !slices.ContainsFunc(def.Params, func(p ast.Param) bool { return p.Name == n.name }) {
+			return fmt.Errorf("no parameter named %q", n.name)
+		}
+	}
+
 	ai := 0
 	// Clipped, so that appending a default never writes into the caller's
 	// slice.
 	all := args.items[:len(args.items):len(args.items)]
-	for _, p := range params {
+	for _, p := range def.Params {
 		if v, ok := args.take(p.Name); ok {
 			scope.Set(p.Name, v)
 			continue
@@ -713,11 +727,18 @@ func (ev *evaluator) bindParams(scope *Scope, params []ast.Param, args callArgs)
 			scope.Set(p.Name, dv)
 			all = append(all, dv)
 		default:
-			scope.Set(p.Name, value.Null{})
+			// The name is the definition's, not the one the call used (they
+			// differ for a function held by a variable), to go with the
+			// definition's parameters. An anonymous function is named "@()"
+			// and shows as it is written: `@(a, b)`.
+			return fmt.Errorf("argument %q required for %s%s",
+				p.Name, strings.TrimSuffix(def.Name, "()"), def.ParamList())
 		}
 	}
+	// Every name has a parameter (checked above) and each parameter took one
+	// argument, so what is left was passed a second time.
 	if len(args.named) > 0 {
-		return fmt.Errorf("no parameter named %q", args.named[0].name)
+		return fmt.Errorf("argument %q passed twice", args.named[0].name)
 	}
 	scope.Set("arguments", argList(all, args.comma))
 	return nil
