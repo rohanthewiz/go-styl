@@ -19,7 +19,19 @@ import (
 //	t = l 2px       at the end (settleProps), because t was made before it
 //	l = t           was known that l would be assigned from it
 //
-// Every other reference stays live, for as long as it is a value. Once it is text
+// Any other reference to an old value is left alone, and so gets the new one:
+//
+//	l = #fff
+//	m = 1px solid l     --m: 1px solid var(--l), which is black
+//	l = #000
+//
+// In Stylus m stays white. This differs on purpose (N-080): a default that is
+// overridden further down is the usual reason to assign a token twice, and with
+// #fff written out, a theme that changes --l at runtime would no longer reach m.
+// Doing it for :root alone would also leave the rules above the second assignment
+// with the new value, since their declarations are text by the time it is known.
+//
+// So a reference stays live for as long as it is a value. Once it is text
 // it can't be written out any more, and var() means nothing in a string, a
 // selector or a query. So whatever computes from a value or makes text of it takes
 // the compile-time value, however deep the variable is in there (concrete):
@@ -143,7 +155,8 @@ func (ev *evaluator) customPropsRule() *css.Rule {
 // the final one of that name. Some reference in each circle is stale: a value
 // only refers to Vars that were there before it, so final ones alone can't lead
 // back to where they started. Writing out the stale ones is therefore enough,
-// and it gives the value the variable had at that point:
+// and it gives the value the variable had at that point. Stale references
+// outside a circle stay as they are, see the top of this file:
 //
 //	l = 1px
 //	m = l 2px     --m: var(--l) 2px   ──►  --m: 1px 2px

@@ -54,6 +54,37 @@ func TestCustomPropertyFromItself(t *testing.T) {
 	}
 }
 
+// A reference to an exposed variable follows a later assignment, unlike in
+// Stylus. This is on purpose, so that a theme reaches everything made from a
+// token (N-080).
+func TestCustomPropertyAssignedAgain(t *testing.T) {
+	for _, c := range []struct{ name, src, want string }{
+		{"in another property", "l = #fff\nm = 1px solid l\nl = #000\n.a\n  border m",
+			":root{--l:#000;--m:1px solid var(--l)}.a{border:var(--m)}"},
+		{"through a variable that isn't exposed", "l = #fff\nt = 1px solid l\nl = #000\n.a\n  border t",
+			":root{--l:#000}.a{border:1px solid var(--l)}"},
+		{"in a call", "l = #fff\nm = foo(l, 1px)\nl = #000\n.a\n  p m",
+			":root{--l:#000;--m:foo(var(--l),1px)}.a{p:var(--m)}"},
+		{"in a rule above", "l = #fff\n.a\n  color l\nl = #000\n.b\n  color l",
+			":root{--l:#000}.a{color:var(--l)}.b{color:var(--l)}"},
+
+		// What isn't a reference any more has the value at that point.
+		{"computed", "l = 2px\nm = l * 2\nl = 9px\n.a\n  width m",
+			":root{--l:9px;--m:4px}.a{width:var(--m)}"},
+		{"in a selector", "l = 2px\n.a-{l}\n  width l\nl = 9px",
+			":root{--l:9px}.a-2px{width:var(--l)}"},
+	} {
+		got, err := styl.Compile(c.src+"\n", styl.Options{CustomProperties: []string{"l", "m"}})
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("%s:\ngot  %s\nwant %s", c.name, got, c.want)
+		}
+	}
+}
+
 // Whatever the order of assignments, no custom property may lead back to itself.
 func TestCustomPropertiesNeverCircular(t *testing.T) {
 	names := []string{"l", "m", "o", "q"} // exposed

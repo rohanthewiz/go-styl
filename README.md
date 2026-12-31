@@ -280,6 +280,20 @@ A token can be assigned again from itself, as in
 to itself, so the old value is written out there. The same goes for tokens that
 would refer to each other in a circle.
 
+Otherwise a custom property has one value, the last one assigned, and every
+reference to it follows, also those above that assignment:
+
+```stylus
+accent = #00f
+outline = 1px solid accent
+accent = #f00              // a brand overrides the default
+```
+
+With both exposed, `--outline` is `1px solid var(--accent)`, so red, where Stylus
+gives blue. That way a theme that changes `--accent` changes the outline too. What
+was computed from the old value keeps it (`darken(accent, 20%)`), and so does an
+exposed copy: with `link = accent`, `--link` is `#00f`.
+
 Both options are available on the CLI (`-D name=value`, `-cssvar name`) and
 in the HTTP middleware (`stylserve.Options.Globals` / `.CustomProperties` —
 fixed per engine, so cached output stays valid; run one engine per theme for
@@ -1133,6 +1147,10 @@ CSS, go-styl chooses differently on purpose:
   length, and after `b = a`, `push(b, x)` changes only `b` (Stylus mutates
   the one list both names share). Objects, by contrast, are shared by
   reference exactly as in Stylus.
+- **A reference to an exposed variable follows a later assignment.** With
+  `CustomProperties`, `l = #fff`, `m = 1px solid l`, `l = #000` gives
+  `1px solid var(--l)`, which is black; in Stylus `m` keeps the white. See
+  [Runtime theming](#runtime-theming).
 - **A mixin without a value is an error where one is needed.** `width m()`, when
   `m` only declares properties, prints `width: ;` in Stylus.
 - **`url(dir/a.png)` is a path**, also when `dir` is a variable; Stylus puts its
