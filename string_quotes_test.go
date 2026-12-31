@@ -79,3 +79,24 @@ func TestInterpolatedIntoQuotedCSS(t *testing.T) {
 		{"lone brace after a group", vars + ".c[a='{s}{']\n  top 0\n", `.c[a="it's{"]{top:0}`},
 	})
 }
+
+// TestEscapedBrace: `\{` is a brace and no interpolation, wherever a group can be
+// (N-082). It stays as written, which is what Stylus prints inside quotes. Outside
+// them Stylus drops the backslash and prints a broken selector.
+func TestEscapedBrace(t *testing.T) {
+	const vars = "x = foo\n"
+	runCompileCases(t, []compileCase{
+		{"attribute", vars + "[a='\\{x}']\n  top 0\n", `[a='\{x}']{top:0}`},
+		{"next to a group", vars + "[a='{x}\\{x}{x}']\n  top 0\n", `[a='foo\{x}foo']{top:0}`},
+		{"after an escaped backslash", vars + "[a='\\\\{x}']\n  top 0\n", `[a='\\foo']{top:0}`},
+		{"class", vars + ".a-\\{x\\}\n  top 0\n  &-{x}\n    top 1\n", `.a-\{x\}{top:0}.a-\{x\}-foo{top:1}`},
+		{"class, with braces", vars + ".a-\\{x\\} { top: 0 }\n", `.a-\{x\}{top:0}`},
+		{"extend", vars + ".b[a='\\{x}']\n  top 0\n.c\n  @extend .b[a='\\{x}']\n", `.b[a='\{x}'],.c{top:0}`},
+		{"media", vars + "@media (a: '\\{x}')\n  .a\n    top 0\n", `@media (a:'\{x}'){.a{top:0}}`},
+		{"supports", vars + "@supports (content: '\\{x}')\n  .a\n    top 0\n", `@supports (content:'\{x}'){.a{top:0}}`},
+		{"other at-rule", vars + "@foo '\\{x}'\n", `@foo '\{x}';`},
+		{"calc", vars + ".a\n  width calc(1px + '\\{x}')\n", `.a{width:calc(1px + '\{x}')}`},
+		{"url", vars + ".a\n  top url('a\\{x}.png')\n", `.a{top:url('a\{x}.png')}`},
+		{"string", vars + ".a\n  content '\\{x}'\n", `.a{content:'\{x}'}`},
+	})
+}

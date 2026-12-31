@@ -68,9 +68,11 @@ func (ev *evaluator) interpolateWith(s string, eval func(src string) (string, er
 	size := 0                    // of the text put in, for the sandbox
 	for i := 0; i < len(runes); i++ {
 		switch c := runes[i]; {
-		case c == '\\' && i+1 < len(runes) && runes[i+1] != '{':
-			// An escaped quote neither opens nor closes a string. `\{x}` is
-			// still a group here, unlike in interpolateString.
+		case c == '\\' && i+1 < len(runes):
+			// An escaped quote neither opens nor closes a string, and an escaped
+			// `{` opens no group, as in interpolateString. The backslash stays: in
+			// CSS `.a-\{x\}` is how a class with braces in its name is written.
+			// (Stylus drops it outside a string, and prints a broken selector.)
 			cur.WriteRune(c)
 			i++
 			cur.WriteRune(runes[i])

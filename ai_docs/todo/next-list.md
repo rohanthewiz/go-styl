@@ -45,12 +45,6 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   `:root` alone, `settleProps` could write out every stale reference instead of
   only those in a circle.
 
-- **N-082** · raised `2026-1231-1154-go-styl-n077-quoted-interpolation` · value low
-  A quoted attribute selector has no escape for a literal `{x}`:
-  `[a='\{x}']` with `x = foo` gives `[a='\foo']`, while `content '\{x}'` stays
-  as written. The same goes for at-rules, `calc()` and `url()`. Stylus prints
-  the braces as written in all of them.
-
 - **N-084** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · value low
   `+cache(l)` with an exposed variable has `var(--l)` as its key, so after `l` is
   assigned again it reuses the block made for the old value: a `width l * 2` stays
@@ -101,6 +95,15 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-082** · raised `2026-1231-1154-go-styl-n077-quoted-interpolation` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
+  `\{x}` is text and no interpolation in selectors, at-rules, `calc()` and `url()`
+  as well, and stays as written. Outside quotes that is a deliberate difference:
+  Stylus drops the backslash and prints `.a-{x}`, which is no valid selector.
+  Before, `.a-\{x\}` was an error. The language server knows it too.
+  - `interpolateWith` in `internal/eval/m4.go`, `interpRE` in
+    `internal/lsp/refs.go`; `TestEscapedBrace` in `string_quotes_test.go`,
+    `difftest/corpus/escaped-braces.styl`.
 
 - **N-086** · raised and closed 2026-12-31, `2026-1231-1229-go-styl-n083-n086-circular-objects-sandbox-memory`
   A `Sandbox` bounds the memory of a compile. All values together may take 1024

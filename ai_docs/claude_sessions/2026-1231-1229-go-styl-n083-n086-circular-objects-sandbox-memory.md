@@ -1,6 +1,6 @@
 # Session: circular objects, and the memory of a sandboxed compile (N-083, N-086) (2026-12-31)
 
-Session ID: `6103e869-ad2a-40af-9e3f-05381fa4d72b`
+Session ID: `c07d7890-df97-4d06-a164-bb7c379be0df`
 
 An unattended run over the Next list. This doc covers its first two items. Both are
 about a theme that takes down the program compiling it.

@@ -71,12 +71,16 @@ func resolveUse(an *analysis, file string, u use) (def, bool) {
 var wordRE = regexp.MustCompile(`[\p{L}\p{N}_$-]+`)
 
 // interpRE matches a `{…}` interpolation group (no nesting, which Stylus
-// interpolation doesn't use).
-var interpRE = regexp.MustCompile(`\{[^{}]*\}`)
+// interpolation doesn't use). It also matches an escaped character, so that `\{`
+// is not taken for the start of a group.
+var interpRE = regexp.MustCompile(`\\.|\{[^{}]*\}`)
 
 // interpWords adds the words inside every `{…}` group of raw text.
 func interpWords(raw string, add func(string)) {
 	for _, g := range interpRE.FindAllString(raw, -1) {
+		if g[0] == '\\' {
+			continue
+		}
 		for _, w := range wordRE.FindAllString(g, -1) {
 			add(w)
 		}

@@ -1020,6 +1020,7 @@ this README rely on them.
   `{major}` while `major` is a variable differs (escape it as `\{major}`).
   Between quotes in a selector, an at-rule, `calc()` or `url()`
   (`[type='{t}']`), every group is substituted; Stylus prints it as written.
+  There too, `\{t}` is the way to write the braces themselves.
 - **More places for the same syntax**: `+=` on object keys (`o.n += 1`),
   `x not in list`, postfix conditions after `@extend`, `@width * 2` as a
   function's result.

@@ -1,0 +1,16 @@
+// `\{` is a brace, not the start of an interpolation.
+x = foo
+
+[a='\{x}']
+  top 0
+
+.b-{x}[a='\{x}']
+  content '\{x}'
+
+@supports (content: '\{x}')
+  .c
+    top 0
+
+@media (a: '\{x}')
+  .c
+    top 0

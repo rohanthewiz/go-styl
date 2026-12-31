@@ -119,7 +119,9 @@ func TestCollectUses(t *testing.T) {
 		"  else if n < 0\n" + //   11
 		"    color blue\n" + //    12
 		"  .n\n" + //              13  (a class, not a use)
-		"    margin 0\n" //        14
+		"    margin 0\n" + //      14
+		".a-\\{n\\}[b='\\{n}']\n" + // 15 (escaped braces are text)
+		"  margin 0\n" //          16
 	lines := strings.Split(src, "\n")
 	an := analyze("", src, nil, false)
 	if an.sheet == nil {
