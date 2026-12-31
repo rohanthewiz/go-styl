@@ -70,6 +70,10 @@ type evaluator struct {
 	callProps   []*propertyInProgress // property at the time of each call in calling
 	maskingCall bool                  // current-property is being computed
 	deps        []string              // resolved paths of every inlined @import, in order
+	scopeSel    string                // the selector of the last `@scope sel` without a block
+	cached      map[string]int        // what +cache() has seen, by key (see evalCache)
+	caching     int                   // how many +cache() blocks are running
+	importers   []string              // directories of the files whose @imports are running, outermost first
 	customProps map[string]bool       // variable names exposed as CSS custom properties
 	rootScope   *Scope                // the stylesheet's root scope (custom props bind here)
 	// cur is the context of the statement executing now. Expression
@@ -110,6 +114,8 @@ type execCtx struct {
 	// pure marks the body of a function called in an expression, whose
 	// result is its return value. Nothing it runs can emit CSS.
 	pure bool
+	// unprinted is the first property declared in such a body.
+	unprinted string
 	// props are the properties `@name` can refer to, and run is how far this
 	// context's statements have got (see propref.go).
 	props *ruleProps
@@ -146,6 +152,9 @@ type execCtx struct {
 	// Every nested context of the mixin body (rulesets, @media, …) carries
 	// it, so a `{block}` at any depth of the body finds it.
 	block *passedBlock
+	// home is where the block being run was written, when it runs outside any
+	// selector (see selectorSite).
+	home *passedBlock
 }
 
 // passedBlock is the indented body handed to a user block mixin, together
@@ -168,6 +177,10 @@ type passedBlock struct {
 	dir   string
 	mixin string
 	outer *passedBlock
+	// parents and stack are the call site's selectors, for selector() in a
+	// block that is kept and run at the root.
+	parents []string
+	stack   [][]string
 }
 
 // newPassedBlock captures a block mixin call's body and its call-site
@@ -176,7 +189,25 @@ func newPassedBlock(body []ast.Stmt, ctx *execCtx) *passedBlock {
 	if body == nil {
 		return nil
 	}
-	return &passedBlock{body: body, scope: ctx.scope, file: ctx.file, dir: ctx.dir, mixin: ctx.mixin, outer: ctx.block}
+	parents, stack := ctx.selectorSite()
+	return &passedBlock{body: body, scope: ctx.scope, file: ctx.file, dir: ctx.dir, mixin: ctx.mixin, outer: ctx.block,
+		parents: parents, stack: stack}
+}
+
+// selectorSite returns the selectors that selector() reports: the enclosing
+// ones or, in a block that runs outside any, those around the place where it
+// was written. That is what lets a sheet collect its @media blocks and print
+// them at the end:
+//
+//	.a
+//	  +later()              keeps its block in a list
+//	    {selector()}        .a, although the list is run at the root
+//	      color red
+func (ctx *execCtx) selectorSite() (parents []string, stack [][]string) {
+	if len(ctx.stack) == 0 && ctx.home != nil {
+		return ctx.home.parents, ctx.home.stack
+	}
+	return ctx.parents, ctx.stack
 }
 
 // Evaluate evaluates a stylesheet and returns the rendered CSS.
@@ -308,6 +339,15 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 	case *ast.MemberAssign:
 		return ev.evalMemberAssign(s, ctx.scope)
 	case *ast.Declaration:
+		if ctx.rule == nil && ctx.pure {
+			// A mixin called for its value. Its properties go nowhere, but may
+			// have assignments in them.
+			if ctx.unprinted == "" {
+				ctx.unprinted = s.Property
+			}
+			_, err := ev.evalExpr(s.Value, ctx.scope)
+			return err
+		}
 		if ctx.rule == nil {
 			return fmt.Errorf("property %q must appear inside a selector", s.Property)
 		}
@@ -322,9 +362,19 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 				})
 			}
 		}
-		prop, err := ev.interpolate(s.Property, ctx.scope)
+		prop, err := ev.interpolateName(s.Property, ctx.scope)
 		if err != nil {
 			return err
+		}
+		if prop != s.Property && !slices.Contains(ev.calling, prop) {
+			// The same for a name that is put together: `{side}-pad 1px`.
+			if _, ok := ev.callee(prop, ctx.scope); ok {
+				d := *s
+				d.Property = prop
+				return ev.withProperty(&propertyInProgress{prop, s.Value, ctx.scope}, func() error {
+					return ev.evalMixinCall(transparentCall(&d), ctx)
+				})
+			}
 		}
 		var v value.Value
 		err = ev.withProperty(&propertyInProgress{prop, s.Value, ctx.scope}, func() (err error) {
@@ -344,7 +394,7 @@ func (ev *evaluator) execStmtInner(stmt ast.Stmt, ctx *execCtx) error {
 		}
 		ctx.rule.Statements = append(ctx.rule.Statements, &css.Statement{
 			Property:  prop,
-			Value:     v.CSS(ev.opts.Pretty),
+			Value:     strings.TrimRight(v.CSS(ev.opts.Pretty), " "), // a null at the end of a list
 			Important: s.Important,
 			Pos:       css.Pos{Line: s.Line, Col: s.Col, File: ctx.file},
 			ValuePos:  css.Pos{Line: s.ValueLine, Col: s.ValueCol, File: ctx.file},
@@ -441,17 +491,9 @@ func (ev *evaluator) evalAssignment(a *ast.Assignment, scope *Scope) error {
 // `{...}` interpolation are resolved here; a `$name` selector marks a placeholder
 // rule (emitted only when extended).
 func (ev *evaluator) evalRuleSet(rs *ast.RuleSet, ctx *execCtx) error {
-	selfs := make([]string, len(rs.Selectors))
-	for i, s := range rs.Selectors {
-		r, err := ev.interpolate(s, ctx.scope)
-		if err != nil {
-			return err
-		}
-		r = unescapeSelector(r)
-		if ctx.prefix != "" {
-			r = prefixClasses(r, ctx.prefix)
-		}
-		selfs[i] = r
+	selfs, err := ev.ruleSelectors(rs, ctx)
+	if err != nil {
+		return err
 	}
 	combined, err := nestSelectors(ctx.stack, ctx.parents, selfs, ev.opts.Pretty)
 	if err != nil {
@@ -487,6 +529,49 @@ func (ev *evaluator) evalRuleSet(rs *ast.RuleSet, ctx *execCtx) error {
 		ctx.returned = true
 	}
 	return nil
+}
+
+// ruleSelectors evaluates the selectors a ruleset is written with. One that is
+// interpolated can come out as several:
+//
+//	{join(', ', '.a' '.b')}       .a and .b
+//	/{'.a, .b'}                   both from the root
+func (ev *evaluator) ruleSelectors(rs *ast.RuleSet, ctx *execCtx) ([]string, error) {
+	selfs := make([]string, 0, len(rs.Selectors))
+	for _, s := range rs.Selectors {
+		r, err := ev.interpolate(s, ctx.scope)
+		if err != nil {
+			return nil, err
+		}
+		r = unescapeSelector(r)
+		if ctx.prefix != "" {
+			r = prefixClasses(r, ctx.prefix)
+		}
+		if r == s || !strings.Contains(r, ",") {
+			selfs = append(selfs, ev.atScope(r, ctx))
+			continue
+		}
+		fromRoot := strings.HasPrefix(r, "/") && !strings.HasPrefix(r, "/deep")
+		for i, part := range parser.SplitSelectors(r) {
+			if fromRoot && i > 0 && !hasSelectorRef(part) && !strings.Contains(part, "&") {
+				part = "/" + part
+			}
+			selfs = append(selfs, ev.atScope(part, ctx))
+		}
+	}
+	return selfs, nil
+}
+
+// atScope puts a selector at the root below the one of the last `@scope sel`.
+// Without a block that is an old directive of Stylus's, not the CSS at-rule.
+func (ev *evaluator) atScope(sel string, ctx *execCtx) string {
+	switch {
+	case ev.scopeSel == "" || len(ctx.stack) > 0:
+		return sel
+	case strings.Contains(sel, "&"):
+		return strings.ReplaceAll(sel, "&", ev.scopeSel)
+	}
+	return ev.scopeSel + " " + sel
 }
 
 // evalIf evaluates the first true branch (or the else body) in the current
@@ -591,6 +676,9 @@ func (ev *evaluator) evalMixinCall(s *ast.MixinCall, ctx *execCtx) error {
 		for name := range ctxBuiltins {
 			candidates = append(candidates, name)
 		}
+		if s.EmptyBody {
+			return nil // an empty rule
+		}
 		if hint := suggest(s.Name, candidates); hint != "" {
 			return fmt.Errorf("undefined mixin %q (did you mean %q?)", s.Name, hint)
 		}
@@ -648,6 +736,7 @@ func (ev *evaluator) invoke(name string, cl *Closure, args callArgs, emit *execC
 			fctx.propRule = caller.propRule
 		}
 		fctx.props = caller.props
+		fctx.home = caller.home
 	}
 	if emit != nil {
 		fctx.rule = emit.rule
@@ -667,6 +756,9 @@ func (ev *evaluator) invoke(name string, cl *Closure, args callArgs, emit *execC
 	}
 	if fctx.ret != nil {
 		return fctx.ret, nil
+	}
+	if fctx.unprinted != "" {
+		return nil, fmt.Errorf("%s() has no value: it declares %q, so call it on a line of its own", name, fctx.unprinted)
 	}
 	return value.Null{}, nil
 }
@@ -739,6 +831,14 @@ func (ev *evaluator) bindParams(scope *Scope, def *ast.FuncDef, args callArgs) e
 	// argument, so what is left was passed a second time.
 	if len(args.named) > 0 {
 		return fmt.Errorf("argument %q passed twice", args.named[0].name)
+	}
+	// A single argument that is a list is all of `arguments`, as in Stylus:
+	// with `m(1px 2px)`, a loop over it sees 1px and 2px.
+	if len(all) == 1 {
+		if l, ok := value.Deref(all[0]).(*value.List); ok {
+			scope.Set("arguments", l)
+			return nil
+		}
 	}
 	scope.Set("arguments", argList(all, args.comma))
 	return nil
@@ -847,6 +947,11 @@ func (ev *evaluator) evalExpr(e ast.Expr, scope *Scope) (value.Value, error) {
 		}
 		v, _ := scope.Get(x.Name)
 		return v, nil
+	case *ast.MemberAssignExpr:
+		if err := ev.evalMemberAssign(x.MemberAssign, scope); err != nil {
+			return nil, err
+		}
+		return ev.evalExpr(x.Target, scope)
 	case *ast.FuncLit:
 		file := ev.opts.Filename
 		if ev.cur != nil {
@@ -854,8 +959,12 @@ func (ev *evaluator) evalExpr(e ast.Expr, scope *Scope) (value.Value, error) {
 		}
 		return funcValue(anonFuncName, &Closure{Def: x.Def, Scope: scope, File: file}), nil
 	case *ast.BlockLit:
-		site := ev.callSite()
-		return blockValue(blockLitName, &passedBlock{body: x.Body, scope: scope, file: site.file, dir: site.dir, mixin: site.mixin, outer: site.block}), nil
+		blk := newPassedBlock(x.Body, ev.callSite())
+		if blk == nil {
+			blk = &passedBlock{}
+		}
+		blk.scope = scope
+		return blockValue(blockLitName, blk), nil
 	case *ast.Const:
 		return x.Value.(value.Value), nil
 	case *ast.PropRef:
@@ -1029,6 +1138,9 @@ func (ev *evaluator) evalIndex(ix *ast.Index, scope *Scope) (value.Value, error)
 
 	pick := func(n value.Value) (value.Value, error) {
 		num, ok := value.Deref(n).(*value.Number)
+		if _, isStr := value.Deref(n).(*value.Str); isStr {
+			return value.Null{}, nil // a key, which only an object can have
+		}
 		if !ok {
 			return nil, fmt.Errorf("list index must be a number, got %s", n.TypeName())
 		}
@@ -1310,8 +1422,7 @@ func (ev *evaluator) evalCall(c *ast.Call, scope *Scope) (value.Value, error) {
 	}
 	// push/pop/shift/unshift also update the list variable they were given, as
 	// in Stylus (see mutateListVar).
-	ev.mutateListVar(c, args, v, scope)
-	return v, nil
+	return v, ev.mutateListVar(c, args, v, scope)
 }
 
 // literalCall writes a call of an unknown function as CSS, e.g.
@@ -1435,6 +1546,9 @@ func evalRange(op token.Kind, l, r value.Value) (value.Value, error) {
 			break
 		}
 		items = append(items, &value.Number{Num: n, Unit: unit})
+		if n+step == n {
+			break // too large for a step of 1 to change it, so n would never arrive
+		}
 	}
 	return &value.List{Items: items}, nil
 }

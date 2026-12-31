@@ -3,6 +3,7 @@ package css
 import (
 	"hash/fnv"
 	"sort"
+	"strings"
 )
 
 // statementsHash returns a hash of a rule's declaration body, order-independent,
@@ -19,6 +20,7 @@ func statementsHash(rule *Rule) uint64 {
 		if st.Comment != nil {
 			continue
 		}
+		_, _ = h.Write([]byte(st.Raw))
 		_, _ = h.Write([]byte(st.Property))
 		_, _ = h.Write([]byte(st.Value))
 	}
@@ -29,7 +31,8 @@ func statementsHash(rule *Rule) uint64 {
 // into a single rule with a comma-separated selector group. This is the optional
 // compression pass inherited from scarlet; standard Stylus output leaves it off.
 // At-rule blocks and other non-rule nodes pass through untouched (their nested
-// rules are not merged).
+// rules are not merged). So do at-rules that only hold declarations, which are
+// Rules here: `@page :left, @page :right` is not a selector group.
 //
 //	a { color: blue }
 //	p { color: blue }  =>  a, p { color: blue }
@@ -39,7 +42,7 @@ func MergeDuplicates(nodes []Node) []Node {
 
 	for _, n := range nodes {
 		rule, ok := n.(*Rule)
-		if !ok {
+		if !ok || strings.HasPrefix(rule.Selector, "@") {
 			result = append(result, n)
 			continue
 		}

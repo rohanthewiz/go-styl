@@ -36,7 +36,7 @@ func TestTernaryAndCompoundAssign(t *testing.T) {
 		{"strings", "s = 'a'\ns += 'b'\n.a\n  p s\n", ".a{p:'ab'}"},
 		{"binds in the current scope", "x = 1\n.a\n  x += 1\n  p x\n.b\n  p x\n", ".a{p:2}.b{p:1}"},
 		{"object keys", "o = {a: 1, b: {c: 2}}\no.a += 4\no.b['c'] *= 3\n.a\n  p o.a o.b.c\n", ".a{p:5 6}"}, // differs
-		{":= is =", "x := 4\n.a\n  p x\n", ".a{p:4}"},
+		{":= is ?=", "x := 4\nx := 5\n.a\n  p x\n", ".a{p:4}"},
 
 		{"a function returns its last assignment", "f(n)\n  x = n * 2\n.a\n  p f(2)\n", ".a{p:4}"},
 		{"or the last one of a loop", "f(l)\n  t = 0\n  t += n for n in l\n.a\n  p f(1 2 3)\n", ".a{p:6}"},

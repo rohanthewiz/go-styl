@@ -34,6 +34,14 @@ func (c *Color) HSLParts() (h, s, l float64) {
 	return normalizeHue(h), s * 100, l * 100
 }
 
+// AsHSL returns a copy of the color marked as one made from hue, saturation and
+// lightness.
+func (c *Color) AsHSL(h, s, l float64) *Color {
+	out := *c
+	out.HSL, out.parts = true, [3]float64{h, s, l}
+	return &out
+}
+
 // normalizeHue brings an angle into 0 to 360 degrees.
 func normalizeHue(h float64) float64 {
 	h = math.Mod(h, 360)

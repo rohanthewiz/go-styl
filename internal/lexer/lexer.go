@@ -78,6 +78,11 @@ func (l *lexer) run() error {
 		case unicode.IsDigit(c) || (c == '.' && l.peekIsDigit(1)):
 			l.scanNumber()
 
+		case (c == 'U' || c == 'u') && l.peek(1) == '+' && l.unicodeRange() > 0:
+			end := l.pos + l.unicodeRange()
+			l.toks = append(l.toks, token.Token{Kind: token.IDENT, Text: string(l.src[l.pos:end]), Line: l.line, Col: l.pos + 1})
+			l.pos = end
+
 		case l.atRawCall():
 			// url(...) and calc(...) are captured verbatim so slashes, operators,
 			// and units inside survive untouched (interpolation still resolves).
@@ -254,11 +259,48 @@ func (l *lexer) scanColor() error {
 		l.pos++
 		digits++
 	}
-	if digits != 3 && digits != 4 && digits != 6 && digits != 8 {
+	// #e is #eee and #1a is #1a1a1a, as in Stylus.
+	if digits == 0 || digits == 5 || digits == 7 || digits > 8 {
 		return diag.Errorf(l.line, 0, "invalid hex color %q", string(l.src[start:l.pos]))
 	}
 	l.toks = append(l.toks, token.Token{Kind: token.COLOR, Text: string(l.src[start:l.pos]), Line: l.line, Col: start + 1})
 	return nil
+}
+
+// unicodeRange returns the length of the unicode range at the current position
+// (`U+0025-00FF`, `U+4??`), 0 if there is none. `u+2` can be a sum as well, so
+// a short range is only taken for one in a unicode-range property.
+func (l *lexer) unicodeRange() int {
+	i := l.pos + 2
+	hex := func() int {
+		start := i
+		for i < len(l.src) && isHex(l.src[i]) {
+			i++
+		}
+		return i - start
+	}
+	digits, wild := hex(), 0
+	for i < len(l.src) && l.src[i] == '?' {
+		i++
+		wild++
+	}
+	if digits+wild == 0 || digits+wild > 6 {
+		return 0
+	}
+	if wild == 0 && i+1 < len(l.src) && l.src[i] == '-' && isHex(l.src[i+1]) {
+		i++
+		if hex() > 6 {
+			return 0
+		}
+	}
+	if i < len(l.src) && isIdentPart(l.src[i]) {
+		return 0
+	}
+	inProperty := len(l.toks) > 0 && strings.EqualFold(l.toks[0].Text, "unicode-range")
+	if !inProperty && wild == 0 && digits < 4 {
+		return 0
+	}
+	return i - l.pos
 }
 
 func (l *lexer) scanNumber() {
@@ -291,9 +333,13 @@ func (l *lexer) scanNumber() {
 var rawCallNames = map[string]bool{"url": true, "calc": true}
 
 // atRawCall reports whether the lexer is positioned at the start of a raw-call
-// name (url/calc, case-insensitive) immediately followed by '('.
+// name (url/calc, case-insensitive) immediately followed by '('. calc may have a
+// vendor prefix.
 func (l *lexer) atRawCall() bool {
 	start := l.pos
+	if l.src[start] == '-' { // this runs for every token, so keep it cheap
+		start = l.skipVendorPrefix()
+	}
 	i := start
 	for i < len(l.src) && isIdentLetter(l.src[i]) {
 		i++
@@ -302,6 +348,17 @@ func (l *lexer) atRawCall() bool {
 		return false
 	}
 	return rawCallNames[strings.ToLower(string(l.src[start:i]))]
+}
+
+// skipVendorPrefix returns the position after a vendor prefix at the current
+// position, or the position itself.
+func (l *lexer) skipVendorPrefix() int {
+	for _, prefix := range []string{"-webkit-", "-moz-", "-o-", "-ms-"} {
+		if end := l.pos + len(prefix); end < len(l.src) && string(l.src[l.pos:end]) == prefix {
+			return end
+		}
+	}
+	return l.pos
 }
 
 // scanRawCall consumes `name( ... )` with balanced parentheses (strings honored)
@@ -517,7 +574,7 @@ func (l *lexer) peekIsDigit(n int) bool { return unicode.IsDigit(l.peek(n)) }
 
 var twoCharOps = map[string]token.Kind{
 	"==": token.EQ, "!=": token.NEQ, "<=": token.LE, ">=": token.GE,
-	"&&": token.AND, "||": token.OR, "?=": token.ASSIGNQ, ":=": token.ASSIGN,
+	"&&": token.AND, "||": token.OR, "?=": token.ASSIGNQ, ":=": token.ASSIGNQ, // `:=` is the older spelling of `?=`
 	"+=": token.OPASSIGN, "-=": token.OPASSIGN, "*=": token.OPASSIGN, "/=": token.OPASSIGN, "%=": token.OPASSIGN,
 	"**": token.POW, "..": token.DOTDOT, // ("..." is checked before this map)
 }

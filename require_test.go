@@ -63,8 +63,8 @@ func TestRequire(t *testing.T) {
 		},
 		{
 			"literal require is deduped",
-			"@require 'x.css'\n@require 'x.css'",
-			`@import "x.css";`,
+			"@require 'x.css'\n@require \"x.css\"",
+			`@import 'x.css';`,
 		},
 		{
 			"brace syntax with semicolon",

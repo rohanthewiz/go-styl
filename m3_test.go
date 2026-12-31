@@ -59,7 +59,8 @@ func TestBuiltins(t *testing.T) {
 		{"typeof color", "typeof(#fff)", "'rgba'"},
 		{"unit getter", "unit(10px)", "'px'"},
 		{"unit setter", "unit(10, em)", "10em"},
-		{"match true", `match("^a", "abc")`, "true"},
+		{"match", `match("^a", "abc")`, "'a'"},
+		{"match nothing", `match("^b", "abc") == null`, "true"},
 		{"light", "light(#fff)", "true"},
 		{"dark", "dark(#000)", "true"},
 	}

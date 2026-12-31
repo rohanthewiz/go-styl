@@ -21,9 +21,11 @@ type Node interface {
 // statements with no source expression (add-property(), custom properties).
 //
 // A comment inside a rule is a Statement with only Comment set, so it keeps its
-// place among the declarations.
+// place among the declarations. So does an at-rule without a block
+// (`@apply btn`), with only Raw and Pos set.
 type Statement struct {
 	Comment   *Comment
+	Raw       string
 	Property  string
 	Value     string
 	Important bool
@@ -39,12 +41,21 @@ type Statement struct {
 // pre-join) so @extend can match against individual selectors. Placeholder marks
 // a `$name` rule whose own selector is never emitted — only the Extenders grafted
 // onto it via @extend. Extenders are selectors added by @extend.
+//
+// A rule also stands for the declarations written directly in an at-rule:
+//
+//	@page { margin: 1cm }              a rule with the selector "@page"
+//	@page { margin: 1cm; @footnote … } an AtRule, whose first node is a Bare
+//	                                   rule with the declarations
+//
+// Bare rules print without a selector or braces, and only occur in an AtRule.
 type Rule struct {
 	Selector    string
 	Selectors   []string
 	Statements  []*Statement
 	Duplicates  []*Rule
 	Placeholder bool
+	Bare        bool
 	Extenders   []string
 	Pos         Pos
 }
@@ -115,6 +126,9 @@ type AtRule struct {
 	Header string // e.g. "@media all and (min-width: 900px)"
 	Nodes  []Node // nested rules (and possibly nested at-rules)
 	Pos    Pos
+	// KeepEmpty prints the at-rule even when its body has no output
+	// (`@layer base {}` sets the order of the layers).
+	KeepEmpty bool
 }
 
 // Stylesheet is the top-level ordered collection of output nodes.
@@ -130,7 +144,7 @@ func (s *Stylesheet) Render(pretty bool) string {
 // hasOutput reports whether the rule emits anything (it is skipped when it has no
 // declarations or is an unextended placeholder).
 func (rule *Rule) hasOutput() bool {
-	return rule.hasDeclarations() && rule.renderSelectors(false) != ""
+	return rule.hasDeclarations() && (rule.Bare || rule.renderSelectors(false) != "")
 }
 
 func (rule *Rule) hasDeclarations() bool { return declares(rule.Statements) }
@@ -151,6 +165,12 @@ func (rule *Rule) Render(p *Printer) {
 	if !rule.hasOutput() {
 		return
 	}
+	if rule.Bare {
+		if rule.renderStatements(p, p.depth) {
+			p.write(";") // the at-rule's nested rules follow
+		}
+		return
+	}
 
 	p.tabs(p.depth)
 	p.mark(rule.Pos)
@@ -162,8 +182,18 @@ func (rule *Rule) Render(p *Printer) {
 	if p.pretty {
 		p.write("\n")
 	}
+	rule.renderStatements(p, p.depth+1)
+	p.tabs(p.depth)
+	p.write("}")
+	if p.pretty {
+		p.write("\n")
+	}
+}
 
-	open := false         // compressed: a declaration still needs its semicolon
+// renderStatements renders the rule's declarations and comments, indented by
+// depth in pretty mode. open reports whether the last declaration still needs a
+// semicolon if anything follows it, which only happens in compressed mode.
+func (rule *Rule) renderStatements(p *Printer, depth int) (open bool) {
 	var trailing []string // pretty: comments for the end of the next line
 	for i, st := range rule.Statements {
 		if c := st.Comment; c != nil {
@@ -175,8 +205,8 @@ func (rule *Rule) Render(p *Printer) {
 				p.write(";") // ends the declaration above, not the comment
 				open = false
 			}
-			p.tabs(p.depth + 1)
-			p.comment(c.Text, p.depth+1)
+			p.tabs(depth)
+			p.comment(c.Text, depth)
 			if p.pretty {
 				p.write("\n")
 			}
@@ -185,23 +215,12 @@ func (rule *Rule) Render(p *Printer) {
 		if open {
 			p.write(";")
 		}
-		p.tabs(p.depth + 1)
+		p.tabs(depth)
 		p.mark(st.Pos)
-		p.write(st.Property)
-		p.write(":")
-		if p.pretty {
-			p.write(" ")
-		}
-		// The value segment runs to the next segment, so a trailing
-		// `!important` and `;` share it.
-		p.mark(st.ValuePos)
-		p.write(st.Value)
-		if st.Important {
-			if p.pretty {
-				p.write(" !important")
-			} else {
-				p.write("!important")
-			}
+		if st.Raw != "" {
+			p.write(st.Raw)
+		} else {
+			st.render(p)
 		}
 		if p.pretty {
 			p.write(";")
@@ -217,20 +236,39 @@ func (rule *Rule) Render(p *Printer) {
 	}
 
 	for _, c := range trailing { // the line it was on printed nothing
-		p.tabs(p.depth + 1)
+		p.tabs(depth)
 		p.write(c + "\n")
 	}
+	return open
+}
 
-	p.tabs(p.depth)
-	p.write("}")
+// render writes a declaration, without its semicolon.
+func (st *Statement) render(p *Printer) {
+	p.write(st.Property)
+	p.write(":")
 	if p.pretty {
-		p.write("\n")
+		p.write(" ")
+	}
+	// The value segment runs to the next segment, so a trailing
+	// `!important` and `;` share it.
+	p.mark(st.ValuePos)
+	p.write(st.Value)
+	if st.Important {
+		if p.pretty {
+			p.write(" !important")
+		} else {
+			p.write("!important")
+		}
 	}
 }
 
 // hasOutput reports whether any nested node would render output. Comments alone
 // don't make an at-rule worth printing.
 func (a *AtRule) hasOutput() bool {
+	return a.KeepEmpty || a.bodyHasOutput()
+}
+
+func (a *AtRule) bodyHasOutput() bool {
 	for _, n := range a.Nodes {
 		if _, isComment := n.(*Comment); !isComment && n.hasOutput() {
 			return true
@@ -251,6 +289,13 @@ func (a *AtRule) Render(p *Printer) {
 	p.write(a.Header)
 	if p.pretty {
 		p.write(" ")
+	}
+	if !a.bodyHasOutput() {
+		p.write("{}")
+		if p.pretty {
+			p.write("\n")
+		}
+		return
 	}
 	p.write("{")
 	if p.pretty {

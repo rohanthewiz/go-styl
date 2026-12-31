@@ -24,11 +24,26 @@ import (
 //	@media (min-width: bp * 2)     a feature's value  → (min-width: 20px)
 //	@media (bp <= width)           a range's bound    → (10px <= width)
 //
-// Only @media takes whole queries. A feature's name is never a variable, so
-// `(width: 5px)` is safe in a sheet that has a variable called `width`.
+// A feature's name is never a variable, so `(width: 5px)` is safe in a sheet
+// that has a variable called `width`.
+//
+// @media takes whole queries. An @supports condition only starts with a word
+// when that is `not` or `selector(…)`, so any other word is a variable, but the
+// params of the other at-rules (@layer, @container) start with names.
 func (ev *evaluator) atParams(name, params string, scope *Scope) (string, error) {
-	if name == "media" {
-		params = ev.expandQueryVars(params, scope)
+	switch name {
+	case "media":
+		params = ev.expandQueryVars(strings.ReplaceAll(params, "&&", "and"), scope)
+	case "supports":
+		pre, cond := "", params
+		if rest, ok := strings.CutPrefix(cond, "not "); ok {
+			pre, cond = "not ", strings.TrimSpace(rest)
+		}
+		if firstWord(cond) == cond {
+			if text, ok := ev.queryText(cond, scope); ok {
+				params = pre + text
+			}
+		}
 	}
 	return ev.evalFeatures(params, scope)
 }
@@ -153,7 +168,7 @@ func (ev *evaluator) evalFeatures(params string, scope *Scope) (string, error) {
 				return "", err
 			}
 		}
-		b.WriteString("(" + inner + ")")
+		b.WriteString("(" + strings.TrimSpace(inner) + ")")
 		i = end
 	}
 	return b.String(), nil
@@ -263,7 +278,7 @@ func (ev *evaluator) evalRange(text string, scope *Scope) (string, error) {
 // expression (`@supports (width: calc(1px + 1em))`).
 func (ev *evaluator) evalFeatureValue(text string, scope *Scope) (string, error) {
 	e, err := parser.ParsePropExpr(text, 0)
-	if err != nil || !(refsVariable(e, scope) || computes(e)) {
+	if err != nil || !(refsVariable(e, scope) || computes(e) || ev.callsUser(e, scope)) {
 		return text, nil
 	}
 	v, err := ev.evalExpr(e, scope)
@@ -272,6 +287,15 @@ func (ev *evaluator) evalFeatureValue(text string, scope *Scope) (string, error)
 	}
 	// var(--x) is invalid in a query, so a custom property gives its value.
 	return value.Deref(v).CSS(ev.opts.Pretty), nil
+}
+
+// callsUser reports whether e is a call of one of the sheet's functions.
+func (ev *evaluator) callsUser(e ast.Expr, scope *Scope) bool {
+	c, ok := e.(*ast.Call)
+	if ok {
+		_, ok = ev.callee(c.Name, scope)
+	}
+	return ok
 }
 
 // computes reports whether e has arithmetic or a choice in it. A bare `16/9` is a ratio.

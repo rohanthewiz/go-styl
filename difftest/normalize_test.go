@@ -1,9 +1,12 @@
 package difftest
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/rohanthewiz/go-styl/internal/value"
 )
 
 // normalize maps formatting-only variations in the two compilers' compressed
@@ -14,6 +17,10 @@ import (
 //
 // Rules (all outside quoted strings):
 //   - newlines removed (stylus keeps one after @charset/@import even compressed)
+//   - blanks: a run becomes one, and none are left after a comma or a colon
+//     (stylus keeps `a, b` in selectors, and at-rule params held by a string)
+//   - blanks in comments removed
+//   - url() arguments quoted alike: url(a.png) → url("a.png")
 //   - ";}" → "}"
 //   - spaces around the > and ~ combinators removed (stylus keeps them)
 //   - "!important" gets exactly one leading space
@@ -21,17 +28,24 @@ import (
 //   - named colors → hex (stylus rewrites them in compressed mode)
 //   - hex colors → lowercase 6/8-digit long form (#FfF → #ffffff)
 func normalize(css string) string {
+	css = reURL.ReplaceAllString(css, `url("$1$2$3")`)
 	return mapOutsideStrings(strings.TrimSpace(css), func(s string) string {
 		s = strings.ReplaceAll(s, "\n", "")
+		s = reBlanks.ReplaceAllString(s, " ")
+		s = strings.ReplaceAll(s, ", ", ",")
+		s = strings.ReplaceAll(s, ": ", ":")
 		s = strings.ReplaceAll(s, ";}", "}")
 		s = strings.ReplaceAll(s, " > ", ">")
 		s = strings.ReplaceAll(s, " ~ ", "~")
 		s = collapseSiblingCombinator(s)
 		s = reImportant.ReplaceAllString(s, " !important")
 		s = reBareDecimal.ReplaceAllString(s, "${1}0.$2")
-		s = reNamedColor.ReplaceAllStringFunc(s, func(m string) string {
-			i := strings.IndexFunc(m, func(r rune) bool { return r != ':' && r != ',' && r != '(' && r != ' ' })
-			return m[:i] + namedColors[m[i:]]
+		s = reWord.ReplaceAllStringFunc(s, func(m string) string {
+			c, ok := value.LookupNamedColor(m[1:])
+			if !ok || c.A != 1 {
+				return m
+			}
+			return fmt.Sprintf("%s#%02x%02x%02x", m[:1], c.R, c.G, c.B)
 		})
 		s = reHexColor.ReplaceAllStringFunc(s, longHex)
 		return s
@@ -46,33 +60,13 @@ var (
 	// all-hex-letter id selectors (#cafe) — mangled identically on both sides,
 	// so comparisons still hold.
 	reHexColor = regexp.MustCompile(`#[0-9a-fA-F]+\b`)
-	// Named colors in value position only (after : , ( or space) — never after
-	// . or # where the word would be a class/id selector.
-	reNamedColor *regexp.Regexp
+	// A word in value position (after : , ( or space), where it may name a
+	// color — never after . or # where it would be a class/id selector.
+	reWord   = regexp.MustCompile(`[:,( ][a-z]+\b`)
+	reBlanks = regexp.MustCompile(` {2,}`)
+	// A url() whose text needs no quotes, with or without them.
+	reURL = regexp.MustCompile(`url\((?:"([^"'()\\]*)"|'([^"'()\\]*)'|([^"'()\\]*))\)`)
 )
-
-// namedColors maps CSS color keywords seen in output to 6-digit hex. Extend as
-// the corpus grows; an unmapped name just shows up as a diff to classify.
-var namedColors = map[string]string{
-	"aqua": "#00ffff", "beige": "#f5f5dc", "black": "#000000", "blue": "#0000ff",
-	"brown": "#a52a2a", "coral": "#ff7f50", "crimson": "#dc143c", "cyan": "#00ffff",
-	"fuchsia": "#ff00ff", "gold": "#ffd700", "gray": "#808080", "green": "#008000",
-	"grey": "#808080", "indigo": "#4b0082", "ivory": "#fffff0", "khaki": "#f0e68c",
-	"lime": "#00ff00", "magenta": "#ff00ff", "maroon": "#800000", "navy": "#000080",
-	"olive": "#808000", "orange": "#ffa500", "orchid": "#da70d6", "pink": "#ffc0cb",
-	"plum": "#dda0dd", "purple": "#800080", "red": "#ff0000", "salmon": "#fa8072",
-	"silver": "#c0c0c0", "tan": "#d2b48c", "teal": "#008080", "tomato": "#ff6347",
-	"turquoise": "#40e0d0", "violet": "#ee82ee", "wheat": "#f5deb3", "white": "#ffffff",
-	"yellow": "#ffff00",
-}
-
-func init() {
-	names := make([]string, 0, len(namedColors))
-	for n := range namedColors {
-		names = append(names, n)
-	}
-	reNamedColor = regexp.MustCompile(`([:,( ])(` + strings.Join(names, "|") + `)\b`)
-}
 
 // collapseSiblingCombinator removes the spaces around a ' + ' outside any
 // parentheses. At paren depth 0, + is the adjacent-sibling combinator (stylus
@@ -123,11 +117,23 @@ func longHex(tok string) string {
 
 // mapOutsideStrings applies f to the chunks of css that are not inside single-
 // or double-quoted strings, leaving quoted contents (and their quotes) as-is.
+// Comments aren't given to f either, and lose their blanks.
 func mapOutsideStrings(css string, f func(string) string) string {
 	var out strings.Builder
 	chunkStart := 0
 	for i := 0; i < len(css); i++ {
 		q := css[i]
+		if strings.HasPrefix(css[i:], "/*") {
+			end := len(css)
+			if n := strings.Index(css[i+2:], "*/"); n >= 0 {
+				end = i + 2 + n + 2
+			}
+			out.WriteString(f(css[chunkStart:i]))
+			out.WriteString(strings.Join(strings.Fields(css[i:end]), ""))
+			chunkStart = end
+			i = end - 1
+			continue
+		}
 		if q != '"' && q != '\'' {
 			continue
 		}
@@ -161,6 +167,11 @@ func TestNormalize(t *testing.T) {
 		{`a{b:c;}`, `a{b:c}`},
 		{`a{c:#ABC}`, `a{c:#aabbcc}`},
 		{`nav + .sidebar{x:y}`, `nav+.sidebar{x:y}`},
+		{`a{c:rebeccapurple}`, `a{c:#663399}`},
+		{`a, b{c:d,  e}`, `a,b{c:d,e}`},
+		{`@media (min-width: 1px){a{b:c}}`, `@media (min-width:1px){a{b:c}}`},
+		{`a{b:url(x.png),url('y.png')}`, `a{b:url("x.png"),url("y.png")}`},
+		{"/*\n * it's */a{b:c}", "/* * it's*/a{b:c}"},
 	}
 	for _, c := range cases {
 		if na, nb := normalize(c.a), normalize(c.b); na != nb {
@@ -177,8 +188,13 @@ func TestNormalize(t *testing.T) {
 	if got := normalize(in); got != in {
 		t.Errorf("calc + collapsed: %q -> %q", in, got)
 	}
-	// whitesmoke must not be rewritten via the 'white' entry.
-	if got := normalize(`a{c:whitesmoke}`); got != `a{c:whitesmoke}` {
-		t.Errorf("whitesmoke mangled: %q", got)
+	// Only whole words name colors.
+	if got := normalize(`a{c:whitewash}`); got != `a{c:whitewash}` {
+		t.Errorf("whitewash mangled: %q", got)
+	}
+	// Quotes that a url() needs are not dropped or changed.
+	in = `a{b:url('a(1).png')}`
+	if got := normalize(in); got != in {
+		t.Errorf("url changed: %q -> %q", in, got)
 	}
 }

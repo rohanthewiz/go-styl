@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"strings"
+
 	"github.com/rohanthewiz/go-styl/internal/ast"
 	"github.com/rohanthewiz/go-styl/internal/diag"
 	"github.com/rohanthewiz/go-styl/internal/lexer"
@@ -18,7 +20,9 @@ import (
 //	binary     := unary (op unary)*                   // precedence-climbing
 //	             | "not" binary                       // negates all of it
 //	unary      := ("-" | "!" | "+") unary | primary
-//	primary    := operand ("[" value "]" | "." IDENT)*   // subscripts, members
+//	primary    := operand ("[" [value] "]" | "." IDENT)*   // subscripts, members
+//	             [assignOp value]                      // after one of those
+//	             | "(" value ")" (UNIT | "%")          // (n)px
 //	operand    := NUMBER | COLOR | STRING | "@" name | IDENT assignOp value | IDENT ["(" args ")"] | "(" value ")"
 //	            | "@(" params ")" "{" … "}" | "@block" "{" … "}"   // code literals
 //	            | "{" [pair ((","|";") pair)*] "}"      // object literal
@@ -300,9 +304,14 @@ func (p *exprParser) parseUnary() (ast.Expr, error) {
 // grid line names. The lexer only produces DOT when the '.' is glued to the
 // operand and followed by a name.
 func (p *exprParser) parsePrimary() (ast.Expr, error) {
+	start := p.pos
 	x, err := p.parseOperand()
 	if err != nil {
 		return nil, err
+	}
+	if p.toks[start].Kind == token.LPAREN && p.castUnit(start == 0) {
+		// The cast is the built-in unit() by another name.
+		x = &ast.Call{Name: "unit", Args: []ast.Expr{x, &ast.StringLit{Value: p.next().Text, Quote: '\''}}}
 	}
 	for {
 		if p.cur().Kind == token.DOT {
@@ -317,6 +326,11 @@ func (p *exprParser) parsePrimary() (ast.Expr, error) {
 			break
 		}
 		p.next()
+		if p.cur().Kind == token.RBRACKET { // `list[]` selects nothing
+			p.next()
+			x = &ast.Index{X: x, Index: &ast.List{}}
+			continue
+		}
 		p.depth++
 		idx, err := p.parseValue()
 		p.depth--
@@ -329,8 +343,54 @@ func (p *exprParser) parsePrimary() (ast.Expr, error) {
 		p.next()
 		x = &ast.Index{X: x, Index: idx}
 	}
+	switch x.(type) {
+	case *ast.Member, *ast.Index:
+		// `height size.h = 5px`, like the assignment to a name in parseOperand.
+		if op := p.cur(); isAssignOp(op.Kind) {
+			p.next()
+			val, err := p.parseValue()
+			if err != nil {
+				return nil, err
+			}
+			kind, val := expandAssign(op, x, val)
+			return &ast.MemberAssignExpr{MemberAssign: &ast.MemberAssign{Target: x, Op: kind, Value: val, Line: p.line}}, nil
+		}
+	}
 	return x, nil
 }
+
+// castUnit reports whether the current token is a unit for the parenthesized
+// value before it: `(n)px`, `(n + 5)%`. It has to touch the parenthesis, unless
+// the two are the whole expression (`foo: (n) em`), as in Stylus. A `%` with a
+// value right after it is the operator: `(n)%3`, `(n) % 3`.
+func (p *exprParser) castUnit(first bool) bool {
+	t := p.cur()
+	next := p.toks[min(p.pos+1, len(p.toks)-1)]
+	if t.SpaceBefore && !(first && next.Kind == token.EOF) {
+		return false
+	}
+	switch t.Kind {
+	case token.IDENT:
+		return castUnits[t.Text] && !(next.Kind == token.LPAREN && !next.SpaceBefore)
+	case token.PERCENT:
+		return next.SpaceBefore || !startsTerm(next.Kind)
+	}
+	return false
+}
+
+// castUnits are the units a parenthesized number can be given. `in` is missing:
+// `(a)in list` has the operator.
+var castUnits = func() map[string]bool {
+	units := map[string]bool{}
+	for _, u := range strings.Fields(`em ex ch cap ic lh rem rex rch rcap ric rlh
+		vw svw lvw dvw vh svh lvh dvh vi svi lvi dvi vb svb lvb dvb
+		vmin svmin lvmin dvmin vmax svmax lvmax dvmax
+		cqw cqh cqi cqb cqmin cqmax
+		cm mm Q pt pc px deg grad rad turn s ms Hz kHz dpi dpcm dppx x fr`) {
+		units[u] = true
+	}
+	return units
+}()
 
 // parseObject parses an object literal; the current token is its '{'. Pairs
 // are separated by commas or semicolons, and empty entries are skipped, so

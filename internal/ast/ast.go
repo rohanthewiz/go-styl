@@ -102,6 +102,10 @@ type MixinCall struct {
 	// parentheses. In a function's body such a line may be its return value
 	// instead: a variable, or a plain word (`auto`).
 	Bare bool
+	// EmptyBody marks a Bare name with only comments indented below it: a type
+	// selector whose declarations are all commented out, unless a mixin has
+	// that name.
+	EmptyBody bool
 	// CommaArgs marks a transparent call whose value was a comma list
 	// (`box-shadow 0 0 red, 0 0 blue`). Its `arguments` and rest parameter
 	// then print with commas; after `box-shadow(a, b)` they print with
@@ -181,16 +185,21 @@ type ExtendTarget struct {
 // Once marks `@require`: a file already required anywhere in the compile is
 // skipped. Path may be a glob (`_styl/*`) that expands to several files.
 type Import struct {
-	Path      string // the import argument with quotes stripped
-	Literal   bool   // true => passthrough @import; false => inline a .styl file
-	Once      bool   // true for @require (import once per compile)
-	Line, Col int    // 1-based source position
+	// Path is the path without its quotes. For a Literal import it is the
+	// whole argument as written, with any conditions: `"a.css" print`.
+	Path string
+	// Expr is the argument when it isn't a path but an expression that gives
+	// one (`@import dir + '/two'`), nil otherwise. Path is its text.
+	Expr      Expr
+	Literal   bool // true => passthrough @import; false => inline a .styl file
+	Once      bool // true for @require (import once per compile)
+	Line, Col int  // 1-based source position
 }
 
 // AtRule is a block or leaf at-rule (@media, @keyframes, @font-face, @supports,
 // @charset, …). Name is the keyword without '@' (e.g. "media"); Params is the raw
 // text after it (e.g. "(min-width: 768px)"). Body is nil for leaf at-rules, which
-// render as a verbatim passthrough line.
+// render as a verbatim passthrough line, and empty but not nil for `@foo {}`.
 type AtRule struct {
 	Name      string
 	Params    string
@@ -378,6 +387,10 @@ type Member struct {
 // binds the variable and is the value assigned.
 type AssignExpr struct{ *Assignment }
 
+// MemberAssignExpr is the same for an object's key or a list's item,
+// `height size.h = 5px`.
+type MemberAssignExpr struct{ *MemberAssign }
+
 // FuncLit is an anonymous function, `@(a, b) { … }`. Evaluating it captures the
 // scope it is written in, as a definition does.
 type FuncLit struct{ Def *FuncDef }
@@ -406,20 +419,21 @@ type Object struct {
 	Pairs []ObjectPair
 }
 
-func (*NumberLit) exprNode()  {}
-func (*ColorLit) exprNode()   {}
-func (*StringLit) exprNode()  {}
-func (*Ident) exprNode()      {}
-func (*PropRef) exprNode()    {}
-func (*Unary) exprNode()      {}
-func (*Binary) exprNode()     {}
-func (*Ternary) exprNode()    {}
-func (*Call) exprNode()       {}
-func (*List) exprNode()       {}
-func (*Index) exprNode()      {}
-func (*Member) exprNode()     {}
-func (*Object) exprNode()     {}
-func (*AssignExpr) exprNode() {}
-func (*FuncLit) exprNode()    {}
-func (*BlockLit) exprNode()   {}
-func (*Const) exprNode()      {}
+func (*NumberLit) exprNode()        {}
+func (*ColorLit) exprNode()         {}
+func (*StringLit) exprNode()        {}
+func (*Ident) exprNode()            {}
+func (*PropRef) exprNode()          {}
+func (*Unary) exprNode()            {}
+func (*Binary) exprNode()           {}
+func (*Ternary) exprNode()          {}
+func (*Call) exprNode()             {}
+func (*List) exprNode()             {}
+func (*Index) exprNode()            {}
+func (*Member) exprNode()           {}
+func (*Object) exprNode()           {}
+func (*AssignExpr) exprNode()       {}
+func (*MemberAssignExpr) exprNode() {}
+func (*FuncLit) exprNode()          {}
+func (*BlockLit) exprNode()         {}
+func (*Const) exprNode()            {}

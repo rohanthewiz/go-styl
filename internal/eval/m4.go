@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/rohanthewiz/go-styl/internal/ast"
@@ -23,6 +24,29 @@ func (ev *evaluator) interpolate(s string, scope *Scope) (string, error) {
 	if !strings.Contains(s, "{") {
 		return s, nil
 	}
+	return interpolateWith(s, func(src string) (string, error) { return ev.evalString(src, scope) })
+}
+
+// interpolateName is interpolate for a property's name. A list gives its first
+// item, as in Stylus, since a name can't hold blanks:
+//
+//	for side in (top 1px) (left 2px)
+//	  {side}: side[1]
+func (ev *evaluator) interpolateName(s string, scope *Scope) (string, error) {
+	if !strings.Contains(s, "{") {
+		return s, nil
+	}
+	return interpolateWith(s, func(src string) (string, error) {
+		v, err := ev.evalSource(src, scope)
+		if err != nil {
+			return "", err
+		}
+		return ev.interpText(value.First(v)), nil
+	})
+}
+
+// interpolateWith replaces each `{…}` group in s with what eval makes of it.
+func interpolateWith(s string, eval func(src string) (string, error)) (string, error) {
 	runes := []rune(s)
 	var b strings.Builder
 	for i := 0; i < len(runes); i++ {
@@ -35,7 +59,7 @@ func (ev *evaluator) interpolate(s string, scope *Scope) (string, error) {
 			b.WriteString(string(runes[i:])) // unterminated: keep literally
 			break
 		}
-		out, err := ev.evalString(string(runes[i+1:end]), scope)
+		out, err := eval(string(runes[i+1 : end]))
 		if err != nil {
 			return "", err
 		}
@@ -104,14 +128,24 @@ func (ev *evaluator) interpolateString(s string, scope *Scope) (string, error) {
 // evalString parses and evaluates a single expression from raw source, returning
 // its CSS form. It is the bridge used to resolve interpolation contents.
 func (ev *evaluator) evalString(src string, scope *Scope) (string, error) {
+	v, err := ev.evalSource(src, scope)
+	if err != nil {
+		return "", err
+	}
+	return ev.interpText(v), nil
+}
+
+// evalSource parses and evaluates an expression from raw source.
+func (ev *evaluator) evalSource(src string, scope *Scope) (value.Value, error) {
 	e, err := parser.ParseExpr(strings.TrimSpace(src), 0)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	v, err := ev.evalExpr(e, scope)
-	if err != nil {
-		return "", err
-	}
+	return ev.evalExpr(e, scope)
+}
+
+// interpText is what a value contributes to the text it is interpolated into.
+func (ev *evaluator) interpText(v value.Value) string {
 	// Interpolation asks for the value's text; a var(--name) reference would
 	// be invalid in selectors and media queries, so custom-property wrappers
 	// resolve to their compile-time value.
@@ -121,9 +155,9 @@ func (ev *evaluator) evalString(src string, scope *Scope) (string, error) {
 	// (Stylus also drops units and keeps only a list's first item there;
 	// go-styl keeps both, since its @media/calc interpolation needs units.)
 	if s, ok := v.(*value.Str); ok {
-		return s.Val, nil
+		return s.Val
 	}
-	return v.CSS(ev.opts.Pretty), nil
+	return v.CSS(ev.opts.Pretty)
 }
 
 // matchBrace returns the index of the '}' matching the '{' at open, or -1 if the
@@ -169,15 +203,13 @@ func wholeInterp(name string) (string, bool) {
 // records the set; a plain @import always re-imports, matching Stylus's
 // requireHistory.
 func (ev *evaluator) evalImport(s *ast.Import, ctx *execCtx) error {
+	s, err := ev.importPath(s, ctx.scope)
+	if err != nil {
+		return err
+	}
 	if s.Literal {
-		// Literal requires are deduped by their raw path text. The NUL prefix
-		// keeps these keys apart from resolved file paths in the same set.
-		if s.Once {
-			key := "\x00literal:" + s.Path
-			if ev.required[key] {
-				return nil
-			}
-			ev.required[key] = true
+		if s.Once && !ev.firstLiteral(s.Path, ctx.dir) {
+			return nil
 		}
 		*ctx.sink = append(*ctx.sink, &css.RawNode{Text: importStmt(s.Path)})
 		return nil
@@ -189,7 +221,7 @@ func (ev *evaluator) evalImport(s *ast.Import, ctx *execCtx) error {
 	if ev.opts.Sandbox != nil && ev.opts.FS == nil {
 		return limitErr("@import %q: imports need Options.FS in a sandbox", s.Path)
 	}
-	files, err := resolveImport(ev.opts.FS, ctx.dir, s.Path, ev.opts.IncludePaths)
+	files, err := resolveImport(ev.opts.FS, ctx.dir, s.Path, ev.searchPaths())
 	if err != nil {
 		return err
 	}
@@ -208,6 +240,86 @@ func (ev *evaluator) evalImport(s *ast.Import, ctx *execCtx) error {
 		}
 	}
 	return nil
+}
+
+// importPath evaluates the path of an @import that is written as an expression
+// (`@import dir + '/two'`). What it comes to is read like a path in quotes.
+func (ev *evaluator) importPath(s *ast.Import, scope *Scope) (*ast.Import, error) {
+	if s.Expr == nil {
+		return s, nil
+	}
+	out := *s
+	call, isCall := s.Expr.(*ast.Call)
+	if isCall {
+		_, isCall = ev.callee(call.Name, scope)
+	}
+	// With no variable or function in it, `mixins/card` is a path, not a
+	// division.
+	if isCall || refsVariable(s.Expr, scope) || strings.ContainsAny(s.Path, `"'`) {
+		v, err := ev.evalExpr(s.Expr, scope)
+		if err != nil {
+			return nil, err
+		}
+		switch t := value.Deref(value.First(v)).(type) {
+		case *value.Str:
+			out.Path = t.Val
+		case *value.Ident:
+			out.Path = t.Name
+		default:
+			return nil, fmt.Errorf("@import needs a path, got %s %s", v.TypeName(), v.CSS(true))
+		}
+	}
+	out.Expr, out.Literal = nil, parser.IsLiteralImport(out.Path)
+	if out.Literal && !strings.HasPrefix(strings.ToLower(out.Path), "url(") {
+		out.Path = value.QuoteText(out.Path, '"')
+	}
+	return &out, nil
+}
+
+// firstLiteral reports whether this is the first @require of a CSS file. arg is
+// the import's argument as written. Files are told apart by path, as seen from
+// the directory of the sheet that names them.
+func (ev *evaluator) firstLiteral(arg, dir string) bool {
+	name := arg
+	if end := strings.LastIndexAny(arg, `"'`); end > 0 && arg[0] == arg[end] {
+		name = arg[1:end] + arg[end+1:]
+		if !strings.Contains(name, "//") {
+			if ev.opts.FS == nil {
+				if abs, err := filepath.Abs(dir); err == nil {
+					dir = abs // the entry sheet's may be relative
+				}
+			}
+			name = path.Join(filepath.ToSlash(dir), name)
+		}
+	}
+	// The NUL prefix keeps these keys apart from resolved file paths in the
+	// same set.
+	key := "\x00literal:" + name
+	if ev.required[key] {
+		return false
+	}
+	ev.required[key] = true
+	return true
+}
+
+// searchPaths lists where an @import is looked for when the directory of its
+// own file doesn't have it: as in Stylus, beside each of the files that led
+// there, and then in the include paths. So a partial can name another one by
+// its path from the entry sheet.
+func (ev *evaluator) searchPaths() []string {
+	if len(ev.importers) == 0 {
+		return ev.opts.IncludePaths
+	}
+	paths := slices.Clone(ev.importers)
+	slices.Reverse(paths)
+	return append(paths, ev.opts.IncludePaths...)
+}
+
+// enterImport notes that a file in dir is importing another one, until the
+// function it returns is called.
+func (ev *evaluator) enterImport(dir string) (leave func()) {
+	ev.importers = append(ev.importers, dir)
+	return func() { ev.importers = ev.importers[:len(ev.importers)-1] }
 }
 
 // importFile parses one resolved import (abs) and executes it inline in ctx's
@@ -233,6 +345,7 @@ func (ev *evaluator) importFile(imp, abs string, ctx *execCtx) error {
 
 	ev.importing[abs] = true
 	defer delete(ev.importing, abs)
+	defer ev.enterImport(ctx.dir)()
 
 	importCtx := *ctx
 	importCtx.dir = dirOf(ev.opts.FS, abs)
@@ -240,13 +353,9 @@ func (ev *evaluator) importFile(imp, abs string, ctx *execCtx) error {
 	return ev.execBlock(sheet.Statements, &importCtx)
 }
 
-// importStmt renders a passthrough @import line for literal imports.
-func importStmt(path string) string {
-	if strings.HasPrefix(strings.ToLower(path), "url(") {
-		return "@import " + path + ";"
-	}
-	return `@import "` + path + `";`
-}
+// importStmt renders a passthrough @import line. arg is what the source has
+// after the keyword: `"a.css"`, `url(a.css) screen`.
+func importStmt(arg string) string { return "@import " + arg + ";" }
 
 // readFile reads a resolved import, from the configured fs.FS when set,
 // otherwise from the OS filesystem.
@@ -264,130 +373,4 @@ func dirOf(fsys fs.FS, p string) string {
 		return path.Dir(p)
 	}
 	return filepath.Dir(p)
-}
-
-// isGlob reports whether an import path contains glob metacharacters.
-func isGlob(imp string) bool {
-	return strings.ContainsAny(imp, "*?[")
-}
-
-// globPattern appends ".styl" to a glob that doesn't already name that
-// extension, as Stylus does, so `_styl/*` matches only the .styl partials in
-// the directory and skips any .css or other files beside them.
-func globPattern(imp string) string {
-	if strings.HasSuffix(strings.ToLower(imp), ".styl") {
-		return imp
-	}
-	return imp + ".styl"
-}
-
-// resolveImport locates the file(s) for a .styl import. It searches dir first,
-// then each include path. A plain path resolves to one file: the path as
-// given, with a ".styl" extension, or index.styl inside a matching directory.
-// A glob path (`_styl/*`) resolves to every matching .styl file in the first
-// base that has any match, in sorted order. Go's glob syntax applies, so `**`
-// behaves like `*` (no recursive descent). With a non-nil fsys, resolution
-// uses slash-separated fs.FS paths (a leading '/' is treated as the FS root);
-// otherwise the OS filesystem, returning absolute paths.
-func resolveImport(fsys fs.FS, dir, imp string, includePaths []string) ([]string, error) {
-	if fsys != nil {
-		return resolveImportFS(fsys, dir, imp, includePaths)
-	}
-
-	var bases []string
-	if filepath.IsAbs(imp) {
-		bases = []string{""}
-	} else {
-		bases = append(bases, dir)
-		bases = append(bases, includePaths...)
-	}
-
-	for _, base := range bases {
-		cand := imp
-		if base != "" {
-			cand = filepath.Join(base, imp)
-		}
-
-		if isGlob(imp) {
-			// filepath.Glob returns matches in lexical order, so imports run
-			// in a stable, name-sorted order (_a before _b), as in Stylus.
-			matches, err := filepath.Glob(globPattern(cand))
-			if err != nil {
-				return nil, fmt.Errorf("@import %q: %w", imp, err)
-			}
-			var files []string
-			for _, m := range matches {
-				if info, err := os.Stat(m); err != nil || info.IsDir() {
-					continue
-				}
-				abs, err := filepath.Abs(m)
-				if err != nil {
-					return nil, err
-				}
-				files = append(files, abs)
-			}
-			if len(files) > 0 {
-				return files, nil
-			}
-			continue
-		}
-
-		for _, p := range []string{cand, cand + ".styl", filepath.Join(cand, "index.styl")} {
-			if info, err := os.Stat(p); err == nil && !info.IsDir() {
-				abs, err := filepath.Abs(p)
-				if err != nil {
-					return nil, err
-				}
-				return []string{abs}, nil
-			}
-		}
-	}
-	return nil, fmt.Errorf("@import %q: file not found", imp)
-}
-
-// resolveImportFS is resolveImport over an fs.FS.
-func resolveImportFS(fsys fs.FS, dir, imp string, includePaths []string) ([]string, error) {
-	var bases []string
-	if strings.HasPrefix(imp, "/") {
-		imp = strings.TrimPrefix(imp, "/")
-		bases = []string{"."}
-	} else {
-		if dir == "" {
-			dir = "."
-		}
-		bases = append(bases, dir)
-		bases = append(bases, includePaths...)
-	}
-
-	for _, base := range bases {
-		cand := path.Join(base, imp)
-
-		if isGlob(imp) {
-			// fs.Glob, like filepath.Glob, yields lexically sorted matches.
-			matches, err := fs.Glob(fsys, globPattern(cand))
-			if err != nil {
-				return nil, fmt.Errorf("@import %q: %w", imp, err)
-			}
-			var files []string
-			for _, m := range matches {
-				if info, err := fs.Stat(fsys, m); err == nil && !info.IsDir() {
-					files = append(files, m)
-				}
-			}
-			if len(files) > 0 {
-				return files, nil
-			}
-			continue
-		}
-
-		for _, p := range []string{cand, cand + ".styl", path.Join(cand, "index.styl")} {
-			if !fs.ValidPath(p) {
-				continue
-			}
-			if info, err := fs.Stat(fsys, p); err == nil && !info.IsDir() {
-				return []string{p}, nil
-			}
-		}
-	}
-	return nil, fmt.Errorf("@import %q: file not found", imp)
 }

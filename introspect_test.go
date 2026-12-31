@@ -16,7 +16,7 @@ func TestIntrospection(t *testing.T) {
 		{"none", "m()\n  p current-property == null\nf()\n  current-property ? 1 : 2\nx = f()\n.a\n  q x\n", ".a{q:2}"},
 		{"adding a vendor version", "grad(a)\n  add-property(current-property[0], s('-moz-grad(%s)', a))\n  s('grad(%s)', a)\n.a\n  background grad(red)\n", ".a{background:-moz-grad(red);background:grad(red)}"},
 		{"!important handed on", "m()\n  push(arguments, !important)\n  box-shadow arguments\n.a\n  m(1px)\n", ".a{box-shadow:1px !important}"},
-		{"plain words outside a body", ".a\n  p mixin called-from\n", ".a{p:mixin called-from}"},
+		{"outside a body", ".a\n  p mixin called-from\n", ".a{p:mixin}"},
 		{"a parameter hides them", "m(mixin)\n  p mixin\n.a\n  m(5)\n", ".a{p:5}"},
 	})
 }

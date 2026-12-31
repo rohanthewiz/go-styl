@@ -15,9 +15,10 @@ Under active development -- consider this Alpha. The compiler currently supports
   attachment, and references to the other levels: `../`, `~/`, `/`, `^[n]` and
   `^[a..b]`
 - Compile-time **variables** (inlined, with lexical scoping) and `?=` conditional
-  assignment. A name may contain `$` (`$size = 10px`), which is part of the name
+  assignment (`:=` is the same). A name may contain `$` (`$size = 10px`), which is part of the name
 - Unit-aware **arithmetic** (`+ - * / %`) and comparisons: `1s + 500ms` is
-  `1.5s`, `10px + 50%` is `15px`, `1cm > 5mm`, `#369 + 10%` is lighter
+  `1.5s`, `10px + 50%` is `15px`, `1cm > 5mm`, `#369 + 10%` is lighter. A unit
+  after parentheses converts: `(n * 2)px`, `(n)%`
 - **Property lookup**: `@width` is the value of the `width` set in the same rule,
   or in the nearest enclosing one (`margin-left -(@width / 2)`)
 - **Choice**: `cond ? a : b`, where each branch may be a list
@@ -74,8 +75,8 @@ Under active development -- consider this Alpha. The compiler currently supports
   shared by reference, as in Stylus; `clone()` copies one.
 - **Context built-ins**: `selector()`, `selectors()`, `selector-exists()`,
   `current-media()`, `define()`, `lookup()`, `add-property()`, `warn()`
-  (routed to `Options.Warn`) and `+prefix-classes('ui-')` over an indented
-  block
+  (routed to `Options.Warn`), and over an indented block `+prefix-classes('ui-')`
+  and `+cache(key)`, which writes the block once and extends it after that
 - String operators: concatenation (`"a" + b`) and sprintf (`"calc(100% - %s)" % x`)
 - Unknown functions pass through as literal CSS (`translateX(10px)`, `url(...)`)
 - **Interpolation** (`{expr}`) in selectors, property names, strings, and identifiers
@@ -84,13 +85,17 @@ Under active development -- consider this Alpha. The compiler currently supports
   (`@extend form` reaches `form button`). A target no rule has is an error
   unless it is marked `!optional`
 - **`@import`** and **`@require`** (import once), with glob paths
-  (`@require 'partials/*'`): `.styl` files are inlined (sharing
-  variables/mixins); `.css` and `url(...)` imports pass through verbatim
+  (`@require 'partials/*'`, and `**` for any depth) and expressions
+  (`@import dir + '/card'`): `.styl` files are inlined (sharing
+  variables/mixins); `.css` and `url(...)` imports pass through verbatim, with
+  their conditions (`@import "a.css" layer(base) print`). A name can also be a
+  directory with an `index.styl`, or a package in `node_modules` beside the sheet
 - **At-rules**: `@media` / `@supports` with selector bubbling, expressions in
   queries (`(min-width: bp + 1)`), whole queries in variables
   (`mq = "screen and (color)"`, `@media mq`), and nested `@media` rules joined
-  with `and`; `@keyframes`, `@font-face`, and verbatim passthrough for leaf at-rules
-  (`@charset`, …)
+  with `and`; `@keyframes`; at-rules with declarations of their own
+  (`@font-face`, `@page` with its margin boxes, `@property`, `@counter-style`, …);
+  and verbatim passthrough for the ones without a block (`@charset`, `@apply`, …)
 - Literal **`url()`** and **`calc()`** (operators/paths preserved; `{interp}` still
   resolves; `url(base + "x.png")` evaluates variables as in Stylus),
   **`!important`**, and whitespace-sensitive unary `-`/`+`
@@ -924,11 +929,12 @@ Not supported:
   `Options.Globals`), and what Stylus only offers through its JavaScript API:
   inlining `.css` imports (`include css`), `prefix`, `hoist atrules`, a custom
   `url()` resolver.
-- The `cache()` mixin, `p()`, `trace()` and the `vendors` list, and with it the
-  vendor-prefixed copies Stylus makes of every `@keyframes`.
-- The upstream test suite passes to about two thirds; the rest is mostly rare
-  combinations of syntax, listed in
-  [`difftest/upstream_known_diffs.txt`](difftest/upstream_known_diffs.txt).
+- `p()`, `trace()`, and the vendor-prefixed copies Stylus makes of every
+  `@keyframes`. (The `vendors` list is there for sheets that loop over it.)
+- Of the upstream test suite 296 of 339 cases match. The others differ on
+  purpose, or in a detail such as rounding;
+  [`difftest/upstream_known_diffs.txt`](difftest/upstream_known_diffs.txt) has
+  the reason for each.
 
 Things to be aware of:
 
@@ -941,8 +947,9 @@ Things to be aware of:
   (`url(base + "x.png")` → `url("/img/x.png")`) and otherwise passes through
   verbatim. (`@media` query values *are* evaluated: `@media (min-width: bp * 2)`.)
 - In brace syntax, a stand-alone `{expr}` in value position is not supported —
-  use the bare variable (`width x`, not `width {x}`). A block that is one bare
-  call needs a space before its brace: `.a {clearfix()}`.
+  use the bare variable (`width x`, not `width {x}`). In a selector it is
+  (`{a} {b} {`), except in the middle with a tag after it (`a {b} i {`). A block
+  that is one bare call needs a space before its brace: `.a {clearfix()}`.
 - The `MergeDuplicates` pass is a non-standard extra-compression option (off by
   default); standard Stylus does not fold identical rule bodies.
 - Function/mixin call depth is capped at 256 and a rule's combined selector
@@ -1044,8 +1051,8 @@ CSS, go-styl chooses differently on purpose:
   CSS.
 - **`if block` works.** In a mixin called without a block, `block` is false as a
   condition; in Stylus it is always true.
-- **A word and a number don't add up.** `gpa + 10px`, with `gpa` misspelled, is
-  an error; Stylus prints `gpa10px`. A word joins a string or another word
+- **A word and a number don't add up.** `gpa + 10px` and `gpa - 10px`, with `gpa`
+  misspelled, are errors; Stylus prints `gpa10px` and `gpa -10px`. A word joins a string or another word
   (`icon- + name`) as in Stylus.
 - **Ranges keep their unit.** `1px..3px` is `1px 2px 3px`; Stylus gives `1 2 3`.
 - **`!important` belongs to the declaration.** In
@@ -1085,6 +1092,10 @@ CSS, go-styl chooses differently on purpose:
   length, and after `b = a`, `push(b, x)` changes only `b` (Stylus mutates
   the one list both names share). Objects, by contrast, are shared by
   reference exactly as in Stylus.
+- **A mixin without a value is an error where one is needed.** `width m()`, when
+  `m` only declares properties, prints `width: ;` in Stylus.
+- **`url(dir/a.png)` is a path**, also when `dir` is a variable; Stylus puts its
+  value there. Write `url(dir + '/a.png')`.
 - **An object is not a property value.** `width theme` is an error pointing
   at `theme.key`; Stylus prints a JSON-like blob.
 - **`and` binds tighter than `or`.** `a and b or c` is always

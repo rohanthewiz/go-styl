@@ -117,8 +117,8 @@ func channelByte(n *value.Number) uint8 {
 	return clampByte(n.Num)
 }
 
-// hsl and hsla mark their result (value.Color.HSL), which only type() tells
-// apart from an rgba color.
+// hsl and hsla mark their result (value.Color.HSL), which only type() and
+// adding it to a color tell apart from an rgba color.
 func hsl(args []value.Value) (value.Value, error) {
 	if len(args) == 1 {
 		return asHSL(rgb(args))
@@ -150,9 +150,8 @@ func asHSL(v value.Value, err error) (value.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := *v.(*value.Color)
-	c.HSL = true
-	return &c, nil
+	c := v.(*value.Color)
+	return c.AsHSL(c.HSLParts()), nil
 }
 
 // makeHSL builds a color from h,s,l arguments; if alphaIdx >= 0 it is the fixed
@@ -178,7 +177,7 @@ func makeHSL(fn string, args []value.Value, fixedAlpha float64) (value.Value, er
 		}
 		a = fraction(an)
 	}
-	return asHSL(value.NewColorHSL(h.Num, s.Num, l.Num, clampAlpha(a)), nil)
+	return value.NewColorHSL(h.Num, s.Num, l.Num, clampAlpha(a)).AsHSL(h.Num, s.Num, l.Num), nil
 }
 
 // channel implements red, green and blue: red(color) reads the channel, and

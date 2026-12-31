@@ -41,9 +41,8 @@ func BuiltinSignatures(name string) []string {
 }
 
 // ResolveImport resolves a .styl import path on the OS filesystem exactly as
-// a compile would: relative to dir, then each include path, trying the path
-// itself, path.styl and path/index.styl, and expanding globs. It returns
-// absolute paths.
+// a compile would: relative to dir, then each include path (see resolveImport).
+// It returns absolute paths.
 func ResolveImport(dir, imp string, includePaths []string) ([]string, error) {
 	return resolveImport(nil, dir, imp, includePaths)
 }

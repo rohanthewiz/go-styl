@@ -31,7 +31,7 @@ func TestPostfix(t *testing.T) {
 		{"return without a value", "f(n)\n  return if n\n  5\n.a\n  width f(no)\n", ".a{width:5}"},
 		{"implicit return", "f(n)\n  true if n > 5\n.a\n  c f(6) == true\n  d f(5) == null\n", ".a{c:true;d:true}"},
 		{"single-line function", "f(n) = n if n > 5\n.a\n  c f(6)\n  d f(5) == null\n", ".a{c:6;d:true}"}, // differs
-		{"literal import", "@import 'a.css' if yes\n@import 'b.css' if no\n", `@import "a.css";`},
+		{"literal import", "@import 'a.css' if yes\n@import 'b.css' if no\n", `@import 'a.css';`},
 		{"charset", "@charset 'utf-8' if no\n.a\n  b c\n", ".a{b:c}"},
 		{"extend", ".a\n  b c\n.d\n  @extend .a if yes\n.e\n  @extend .a if no\n", ".a,.d{b:c}"}, // differs
 		{"brace syntax", ".a {\n  color: red if yes;\n  margin: 0 if no; width: i for i in l;\n}\n", ".a{color:red;width:1;width:2;width:3}"},

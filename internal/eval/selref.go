@@ -270,9 +270,11 @@ func parseLevels(s string) (from, to int, isRange bool, n int) {
 // does: its lexer drops one backslash of every escape, so `.w-1\\/2` is how a
 // Stylus sheet writes the class w-1/2. A single one is kept too (`.w-1\/2`);
 // Stylus drops it, which breaks the selector. Strings and attribute tests are
-// left as written.
+// left as written, except that a comma in a string loses its backslash
+// (`[a='\,']`). It has no meaning in CSS, and Stylus sheets have it because a
+// bare comma there used to end the selector.
 func unescapeSelector(sel string) string {
-	if !strings.Contains(sel, `\\`) {
+	if !strings.Contains(sel, `\\`) && !strings.Contains(sel, `\,`) {
 		return sel
 	}
 	var b strings.Builder
@@ -282,7 +284,13 @@ func unescapeSelector(sel string) string {
 		c := sel[i]
 		switch {
 		case quote != 0:
-			if c == quote {
+			if c == '\\' && i+1 < len(sel) {
+				i++
+				if sel[i] != ',' {
+					b.WriteByte(c)
+				}
+				c = sel[i]
+			} else if c == quote {
 				quote = 0
 			}
 		case c == '"' || c == '\'':

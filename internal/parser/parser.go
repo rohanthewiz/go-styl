@@ -118,6 +118,8 @@ func parse(src string, withComments bool) (*ast.Stylesheet, error) {
 
 // parseTree turns source in either syntax into an indentation tree.
 func parseTree(src string, comments []srcComment) (*line, error) {
+	written := src
+
 	// A multi-line object literal (`theme = {` … `}`) is folded onto one line
 	// first, so neither the brace normalizer nor the indentation tree sees
 	// its braces and pair lines as structure. The same goes for the code
@@ -129,7 +131,75 @@ func parseTree(src string, comments []srcComment) (*line, error) {
 	if usesBraces(src) {
 		src, pos = bracesToIndent(src)
 	}
-	return buildTree(src, comments, pos)
+	root, err := buildTree(src, comments, pos)
+	if err == nil {
+		markEmptyBodies(root, written)
+	}
+	return root, err
+}
+
+// markEmptyBodies sets emptyBody on the lines whose body is nothing but
+// comments. Comments don't count as structure, except that one indented below a
+// lone selector shows it has a body:
+//
+//	body
+//	  // color red
+//
+// src is the source as written, since the rewrites before the tree is built
+// drop the comments. It has the lines the tree's source positions refer to.
+func markEmptyBodies(root *line, src string) {
+	if !strings.Contains(src, "//") && !strings.Contains(src, "/*") {
+		return
+	}
+	var lines, code []string // src's lines, with and without comments; on demand
+	var inComment []bool     // lines that start inside a comment
+
+	commentBelow := func(ln *line) bool {
+		if lines == nil {
+			lines = strings.Split(src, "\n")
+			code = strings.Split(stripComments(src), "\n")
+			inComment = blockCommentStarts(src, len(lines))
+		}
+		if ln.srcLine < 1 || ln.srcLine > len(lines) {
+			return false
+		}
+		own, _ := splitIndent(lines[ln.srcLine-1])
+		for i := ln.srcLine; i < len(lines) && strings.TrimSpace(code[i]) == ""; i++ {
+			if inComment[i] {
+				continue
+			}
+			if at, text := splitIndent(lines[i]); text != "" && at > own {
+				return true
+			}
+		}
+		return false
+	}
+
+	var walk func(ln *line)
+	walk = func(ln *line) {
+		for _, kid := range ln.children {
+			walk(kid)
+		}
+		if len(ln.children) == 0 && ln.indent >= 0 && canHaveBody(ln.text) {
+			ln.emptyBody = commentBelow(ln)
+		}
+	}
+	walk(root)
+}
+
+// canHaveBody reports whether a line without children could be the header of a
+// block. A bare word is a type selector or a mixin call (see
+// ast.MixinCall.EmptyBody).
+func canHaveBody(text string) bool {
+	switch {
+	case isPlainWord(text):
+		return true
+	case text[0] == '@':
+		return isBlockAtRule(text)
+	case isLetterByte(text[0]):
+		return isControlLine(text)
+	}
+	return isSigilSelector(text)
 }
 
 // buildTree strips comments and assembles the indentation tree under a
@@ -165,25 +235,10 @@ func buildTree(src string, comments []srcComment, pos []srcPos) (*line, error) {
 	var cont *line
 	var last *line // the line most recently added or continued
 
-	var srcLines []string // src's lines and which start inside a comment, on demand
-	var inComment []bool
-
 	for i, raw := range strings.Split(cleaned, "\n") {
 		indent, content := splitIndent(raw)
 		if content == "" {
-			// Blank or comment-only. Comments don't count as structure, except
-			// that one indented below a lone selector shows it has a body.
-			if last != nil && !last.emptyBody && len(last.children) == 0 && (isSigilSelector(last.text) || isControlLine(last.text)) {
-				if srcLines == nil {
-					srcLines = strings.Split(src, "\n")
-					inComment = blockCommentStarts(src, len(srcLines))
-				}
-				if i < len(srcLines) && !inComment[i] {
-					at, text := splitIndent(srcLines[i])
-					last.emptyBody = text != "" && at > last.indent
-				}
-			}
-			continue
+			continue // blank or comment-only (see markEmptyBodies)
 		}
 
 		if cont == nil && last != nil && startsContinued(content) {
@@ -395,7 +450,10 @@ func parseLine(ln *line) (ast.Stmt, error) {
 	if ln.emptyBody && isControlLine(text) {
 		return nil, nil // a loop over comments
 	}
-	if ln.emptyBody {
+	if ln.emptyBody && text[0] == '@' {
+		return parseAtRule(ln)
+	}
+	if ln.emptyBody && !isPlainWord(text) {
 		return &ast.RuleSet{Selectors: splitSelectors(text), Line: ln.srcLine, Col: ln.srcCol}, nil
 	}
 
@@ -550,7 +608,7 @@ func parseLine(ln *line) (ast.Stmt, error) {
 		case "true", "false", "null":
 			return &ast.ExprStmt{X: &ast.Ident{Name: name}, Line: ln.srcLine, Col: ln.srcCol}, nil
 		default:
-			return &ast.MixinCall{Name: name, Bare: true, Line: ln.srcLine, Col: ln.srcCol}, nil
+			return &ast.MixinCall{Name: name, Bare: true, EmptyBody: ln.emptyBody, Line: ln.srcLine, Col: ln.srcCol}, nil
 		}
 	}
 
@@ -767,17 +825,64 @@ func parseAtRule(ln *line) (ast.Stmt, error) {
 	if name == "" {
 		return nil, diag.Errorf(ln.srcLine, ln.srcCol, "empty at-rule")
 	}
-	params := strings.TrimSpace(head[i:])
+	params := collapseBlanks(strings.TrimSpace(head[i:]))
 
 	at := &ast.AtRule{Name: name, Params: params, Line: ln.srcLine, Col: ln.srcCol}
-	if len(ln.children) > 0 {
+	if len(ln.children) > 0 || ln.emptyBody {
 		body, err := parseBlock(ln.children)
 		if err != nil {
 			return nil, err
 		}
 		at.Body = body
+		if at.Body == nil {
+			at.Body = []ast.Stmt{} // `@foo {}`, not `@foo;`
+		}
 	}
 	return at, nil
+}
+
+// collapseBlanks turns each run of blanks outside a string into one space, or
+// into none before a comma. (A comment that was taken out leaves such runs.)
+func collapseBlanks(s string) string {
+	if !strings.Contains(s, "  ") && !strings.Contains(s, "\t") && !strings.Contains(s, " ,") {
+		return s
+	}
+	runes := []rune(s)
+	var b strings.Builder
+	for i := 0; i < len(runes); i++ {
+		switch c := runes[i]; {
+		case c == '"' || c == '\'':
+			end := skipString(runes, i)
+			b.WriteString(string(runes[i:end]))
+			i = end - 1
+		case isSpace(c):
+			next := i
+			for next < len(runes) && isSpace(runes[next]) {
+				next++
+			}
+			if next < len(runes) && runes[next] != ',' {
+				b.WriteByte(' ')
+			}
+			i = next - 1
+		default:
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
+// isBlockAtRule reports whether a line without children is an at-rule that may
+// have a block, as opposed to one that is a statement.
+func isBlockAtRule(text string) bool {
+	if len(text) < 2 || text[0] != '@' || !isLetterByte(text[1]) && text[1] != '-' {
+		return false
+	}
+	for _, kw := range []string{"@import", "@require", "@extend", "@extends", "@charset", "@namespace", "@css", "@block"} {
+		if wordPrefix(text, kw) {
+			return false
+		}
+	}
+	return true
 }
 
 // parseImport parses the argument of an `@import` or `@require` line (kw names
@@ -790,19 +895,49 @@ func parseImport(kw, rest string, lineNo, col int) (ast.Stmt, error) {
 	if rest == "" {
 		return nil, diag.Errorf(lineNo, col, "%s requires a path", kw)
 	}
-	if strings.HasPrefix(strings.ToLower(rest), "url(") {
-		return &ast.Import{Path: rest, Literal: true, Once: once, Line: lineNo, Col: col}, nil
+	imp := &ast.Import{Path: rest, Once: once, Line: lineNo, Col: col}
+	if rest[0] != '"' && rest[0] != '\'' {
+		if imp.Literal = strings.HasPrefix(strings.ToLower(rest), "url("); imp.Literal {
+			return imp, nil
+		}
+		// A variable or an expression, or a path without quotes
+		// (`@import mixins/card`). Only the evaluator can tell which.
+		if e, err := ParseExpr(rest, lineNo); err == nil {
+			imp.Expr = e
+		} else if IsLiteralImport(rest) {
+			imp.Path, imp.Literal = `"`+rest+`"`, true
+		}
+		return imp, nil
 	}
 
-	path := rest
-	if len(path) >= 2 && (path[0] == '"' || path[0] == '\'') && path[len(path)-1] == path[0] {
-		path = path[1 : len(path)-1]
+	end := len(string([]rune(rest)[:skipString([]rune(rest), 0)]))
+	if end < 2 || rest[end-1] != rest[0] {
+		return nil, diag.Errorf(lineNo, col, "%s: unterminated string literal", kw)
 	}
+	path, after := rest[1:end-1], strings.TrimSpace(rest[end:])
+	switch {
+	case IsLiteralImport(path) && (after == "" || isIdentByte(after[0]) || after[0] == '('):
+		// `"print.css" print`, `"base.css" layer(base)`: CSS, copied as it is.
+		imp.Literal = true
+	case after == "":
+		imp.Path = path
+	default:
+		e, err := ParseExpr(rest, lineNo)
+		if err != nil {
+			return nil, err
+		}
+		imp.Expr = e
+	}
+	return imp, nil
+}
+
+// IsLiteralImport reports whether an import path is one for the browser rather
+// than a .styl file to inline.
+func IsLiteralImport(path string) bool {
 	low := strings.ToLower(path)
-	literal := strings.HasSuffix(low, ".css") ||
+	return strings.HasSuffix(low, ".css") || strings.HasPrefix(low, "url(") ||
 		strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") ||
 		strings.HasPrefix(path, "//")
-	return &ast.Import{Path: path, Literal: literal, Once: once, Line: lineNo, Col: col}, nil
 }
 
 // SplitSelectors splits a selector group on its top-level commas (see

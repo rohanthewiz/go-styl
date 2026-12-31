@@ -6,105 +6,46 @@
 #
 # Notes starting with "diff" or "go-error" are generated and refreshed on each
 # rewrite; any other note was written by hand and is kept.
-difftest/upstream/cases/arithmetic.color.styl diff
-difftest/upstream/cases/arithmetic.unary.styl go-error 4:3: unexpected character "~"
-difftest/upstream/cases/atrules.styl go-error 17:5: property "color" must appear inside a selector
-difftest/upstream/cases/atscope.styl diff
-difftest/upstream/cases/bifs.add-property.styl diff
-difftest/upstream/cases/bifs.cache.at-media.styl go-error 2:3: undefined block mixin "cache"
-difftest/upstream/cases/bifs.cache.samename.styl go-error 2:3: undefined block mixin "cache"
-difftest/upstream/cases/bifs.cache.size.styl go-error 2:3: undefined block mixin "cache"
-difftest/upstream/cases/bifs.cache.styl go-error 2:3: undefined block mixin "cache"
-difftest/upstream/cases/bifs.called-from.styl diff
-difftest/upstream/cases/bifs.current-media.styl diff
-difftest/upstream/cases/bifs.floats.styl diff
-difftest/upstream/cases/bifs.image-size.styl diff
-difftest/upstream/cases/bifs.join.styl diff
-difftest/upstream/cases/bifs.luminosity.styl diff
-difftest/upstream/cases/bifs.match.styl go-error 27:3: match() expects 2 argument(s), got 3
-difftest/upstream/cases/bifs.math.styl diff
-difftest/upstream/cases/bifs.push.styl diff
-difftest/upstream/cases/bifs.remove.styl go-error 2:3: property "test": an object is not a CSS value (read a key with obj.key or obj[key])
-difftest/upstream/cases/bifs.selector.exitsts.styl diff
-difftest/upstream/cases/bifs.selector.styl go-error 102:2: selector() expects a string, got ident
-difftest/upstream/cases/bifs.type.styl diff
-difftest/upstream/cases/bifs.url.styl diff
-difftest/upstream/cases/bifs.use.styl go-error 1:1: use() loads a JavaScript plugin, which go-styl cannot run (pass Go values in with Options.Globals instead)
-difftest/upstream/cases/casting.styl go-error 6:3: unexpected end of expression
+difftest/upstream/cases/arithmetic.unary.styl deliberate: there is no ~ operator, and --3px is a name (a custom property's), not a double minus
+difftest/upstream/cases/bifs.add-property.styl deliberate: lists are values, so a function can't change the current-property of its caller; also N-034
+difftest/upstream/cases/bifs.current-media.styl deliberate: current-media() gives the query as written, without Stylus's extra parentheses
+difftest/upstream/cases/bifs.floats.styl deliberate: numbers are rounded, so 0.1rem + 0.2rem prints 0.3rem
+difftest/upstream/cases/bifs.join.styl deliberate: a color made by hsl() is written in hex in a string too
+difftest/upstream/cases/bifs.luminosity.styl deliberate: numbers are rounded to 15 decimals
+difftest/upstream/cases/bifs.math.styl deliberate: tan(90deg) is a large number, not Infinity, which isn't CSS either
+difftest/upstream/cases/bifs.push.styl deliberate: push() returns the list, not its length, and lists are values
+difftest/upstream/cases/bifs.remove.styl deliberate: printing an object is an error
+difftest/upstream/cases/bifs.selector.styl deliberate: a rule for & at the root is printed, and ^[1..1] keeps the combinator of `& > .bar`
+difftest/upstream/cases/bifs.url.styl deliberate: a path without quotes in url() stays as written, also when a part of it (dir/foo.png) has the name of a variable
+difftest/upstream/cases/bifs.use.styl deliberate: use() loads a JavaScript plugin (N-042)
 difftest/upstream/cases/coercion.styl deliberate: joining a word and a number (bar + 10px) is an error in go-styl, since the word is most likely a misspelled variable
-difftest/upstream/cases/colors.styl diff
-difftest/upstream/cases/comments.styl diff
-difftest/upstream/cases/control.blueprint.screen.styl diff
-difftest/upstream/cases/css.functions.single-line.styl go-error 2:1: property "large" must appear inside a selector
-difftest/upstream/cases/css.keyframes.styl diff
-difftest/upstream/cases/css.selector.interpolation.styl go-error 33:2: undefined mixin "foo"
-difftest/upstream/cases/eol-escape.styl diff
-difftest/upstream/cases/extend.multiple-selectors.styl go-error 33:3: cannot @extend ".d[data-prop*=',']": no rule has that selector (add !optional if it may be missing)
-difftest/upstream/cases/fontface.styl diff
+difftest/upstream/cases/css.keyframes.styl N-034: Stylus adds prefixed copies of @keyframes (here only the copy, for vendors = webkit)
 difftest/upstream/cases/for.styl deliberate: several arguments that each have several parts keep their commas in a rest parameter (shadow(0 1px red, 0 0 blue))
-difftest/upstream/cases/functions.call.styl diff
-difftest/upstream/cases/functions.call.to-string.styl diff
-difftest/upstream/cases/if.postfix.styl diff
-difftest/upstream/cases/import.basic.styl diff
-difftest/upstream/cases/import.clone.styl go-error 2:3: @import "name": file not found
-difftest/upstream/cases/import.glob.styl diff
-difftest/upstream/cases/import.literal.styl diff
-difftest/upstream/cases/import.lookup.styl go-error difftest/upstream/cases/import.lookup/index.styl:1:1: @import "lookup-a": file not found
-difftest/upstream/cases/import.namespace.styl diff
-difftest/upstream/cases/import.ordering.styl go-error 7:1: @import "dir + \"/two\"": file not found
-difftest/upstream/cases/interpolation.properties.styl diff
-difftest/upstream/cases/keyframes.fabrication.defaults.styl diff
-difftest/upstream/cases/keyframes.fabrication.styl diff
-difftest/upstream/cases/keyframes.newlines.styl diff
-difftest/upstream/cases/keyframes.styl go-error 47:9: property "left" must appear inside a selector
-difftest/upstream/cases/literal.color.styl go-error 2:3: invalid hex color "#e"
-difftest/upstream/cases/media.complex.styl go-error 47:3: unexpected character "."
-difftest/upstream/cases/mixins.complex.styl diff
-difftest/upstream/cases/mixins.reset.styl diff
-difftest/upstream/cases/mixins.return.styl diff
-difftest/upstream/cases/moz-document-import.styl diff
-difftest/upstream/cases/moz-document.styl diff
-difftest/upstream/cases/object.complex.styl go-error 81:3: unexpected "=" in expression
-difftest/upstream/cases/object.styl go-error 18:3: property "str": an object is not a CSS value (read a key with obj.key or obj[key])
-difftest/upstream/cases/operator.range.styl diff
-difftest/upstream/cases/operators.assignment.root.styl diff
-difftest/upstream/cases/operators.complex.styl go-error 3:3: property "foo" must appear inside a selector
-difftest/upstream/cases/operators.in.styl diff
-difftest/upstream/cases/operators.precedence.styl diff
-difftest/upstream/cases/operators.subscript.assign.styl diff
-difftest/upstream/cases/operators.subscript.range.styl go-error 13:3: unexpected "]" in expression
-difftest/upstream/cases/operators.subscript.styl go-error 4:3: list index must be a number, got string
-difftest/upstream/cases/operators.unary.styl go-error 8:3: cannot apply "-" to ident and unit
-difftest/upstream/cases/page.styl go-error 23:17: property "content" must appear inside a selector
-difftest/upstream/cases/parent.complex.styl diff
-difftest/upstream/cases/parent.styl diff
-difftest/upstream/cases/parse.styl go-error 75:1: undefined mixin "body"
-difftest/upstream/cases/properties.styl diff
-difftest/upstream/cases/regression.1206.styl go-error 2:3: invalid hex color "#000FFFA"
-difftest/upstream/cases/regression.1277.styl diff
-difftest/upstream/cases/regression.142.styl go-error 11:3: expected a property declaration, got ":nth-child(2)"
-difftest/upstream/cases/regression.156.styl go-error 2:3: undefined mixin "mixin" (did you mean "min"?)
-difftest/upstream/cases/regression.1572.styl diff
-difftest/upstream/cases/regression.248.compressed.styl diff
-difftest/upstream/cases/regression.252.styl diff
-difftest/upstream/cases/regression.267.styl diff
-difftest/upstream/cases/regression.270.styl diff
-difftest/upstream/cases/regression.388.styl diff
-difftest/upstream/cases/regression.432.styl diff
-difftest/upstream/cases/regression.440.styl diff
-difftest/upstream/cases/regression.480.styl go-error 10:3: cannot apply "*" to list and unit
-difftest/upstream/cases/regression.503.styl diff
-difftest/upstream/cases/regression.504.styl diff
-difftest/upstream/cases/require.glob.styl diff
-difftest/upstream/cases/require.literal.styl diff
-difftest/upstream/cases/selector.interpolation.styl go-error 22:3: invalid parameter
-difftest/upstream/cases/selector.reference.styl diff
-difftest/upstream/cases/selectors.complex.styl go-error 2:3: unexpected character "."
-difftest/upstream/cases/selectors.nested.styl go-error 42:3: unexpected character "."
-difftest/upstream/cases/selectors.pseudo.elements.styl diff
-difftest/upstream/cases/selectors.pseudo.styl diff
-difftest/upstream/cases/supports.styl diff
-difftest/upstream/cases/unicode-range.styl go-error 5:3: unexpected "?" in expression
-difftest/upstream/cases/vargs.call.styl diff
-difftest/upstream/cases/vargs.styl diff
-difftest/upstream/cases/variables.styl go-error 67:5: cannot apply "-" to ident and unit
+difftest/upstream/cases/functions.call.to-string.styl harmless: a call that is copied to compressed CSS has no blanks after its commas in a string either
+difftest/upstream/cases/keyframes.fabrication.defaults.styl N-034: Stylus adds prefixed copies of @keyframes
+difftest/upstream/cases/keyframes.fabrication.styl N-034: Stylus adds prefixed copies of @keyframes
+difftest/upstream/cases/keyframes.newlines.styl N-034: Stylus adds prefixed copies of @keyframes
+difftest/upstream/cases/keyframes.styl N-034: Stylus adds prefixed copies of @keyframes, and prints those with vendors = official last
+difftest/upstream/cases/media.complex.styl deliberate: `screen` around `all and (…)` is `screen and (…)`, where Stylus drops the query; the other two are blanks
+difftest/upstream/cases/mixins.complex.styl deliberate: lexical scope, so a mixin doesn't see the variables of the one that calls it
+difftest/upstream/cases/mixins.reset.styl N-035: a pseudo-class on its own attaches to the parent
+difftest/upstream/cases/object.styl deliberate: printing an object is an error
+difftest/upstream/cases/operator.range.styl deliberate: lists are values, so a list printed before it is changed prints as it was
+difftest/upstream/cases/operators.precedence.styl deliberate: ---5px is a name (a custom property's), not three signs
+difftest/upstream/cases/operators.unary.styl deliberate: subtracting a number from a word (auto - foo) is an error, like adding one (see coercion)
+difftest/upstream/cases/page.styl deliberate: Stylus leaves out the semicolon between a declaration and a nested at-rule in compressed output
+difftest/upstream/cases/parent.complex.styl deliberate: a rule for & at the root is printed
+difftest/upstream/cases/parse.styl N-034: Stylus adds prefixed copies of @keyframes
+difftest/upstream/cases/regression.1206.styl deliberate: #000FFFA is an error; Stylus prints `#000fff A`
+difftest/upstream/cases/regression.142.styl deliberate: a line that reads as a declaration (foo bar) isn't taken into a group of stacked selectors
+difftest/upstream/cases/regression.156.styl deliberate: calling an undefined mixin is an error
+difftest/upstream/cases/regression.248.compressed.styl N-034: Stylus adds prefixed copies of @keyframes (here only the copy, for vendors = webkit)
+difftest/upstream/cases/regression.252.styl N-034: Stylus adds prefixed copies of @keyframes (here only the copy, for vendors = webkit)
+difftest/upstream/cases/regression.440.styl N-034: Stylus adds prefixed copies of @keyframes (here only the copy, for vendors = moz)
+difftest/upstream/cases/regression.480.styl deliberate: arithmetic on a whole list is an error; Stylus uses its first item
+difftest/upstream/cases/regression.503.styl N-034: Stylus adds prefixed copies of @keyframes
+difftest/upstream/cases/regression.504.styl N-034: Stylus adds prefixed copies of @keyframes
+difftest/upstream/cases/selector.interpolation.styl deliberate: an escaped comma in an attribute test without quotes keeps its backslash, without which it is invalid
+difftest/upstream/cases/selectors.pseudo.elements.styl N-035: a pseudo-element on its own attaches to the parent
+difftest/upstream/cases/selectors.pseudo.styl N-035: a pseudo-class on its own attaches to the parent
+difftest/upstream/cases/variables.styl deliberate: subtracting a number from a word (top - 5px) is an error, like adding one (see coercion)

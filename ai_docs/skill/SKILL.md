@@ -353,7 +353,8 @@ weight = bold
 
 A lone `{x}` yields `x`'s value; a mixed form like `a-{x}` yields a substituted
 identifier. **In brace syntax, a stand-alone `{expr}` in value position is not
-supported** — write the bare variable (`width x`, not `width {x}`).
+supported** — write the bare variable (`width x`, not `width {x}`). In a selector
+it is: `{a} {b} {`.
 
 ---
 
@@ -509,10 +510,11 @@ wherever a color is expected.
 `operate('+', a, b)` applies an operator by name; `PI` is a constant.
 
 **List** — `length(list)`; `push(list, v…)` (alias `append`);
-`unshift(list, v…)` (alias `prepend`); `pop(list)` `shift(list)`;
+`unshift(list, v…)` (alias `prepend`; one at a time, so `unshift(n, 2, 1)` puts 1
+first); `pop(list)` `shift(list)`;
 `index(list, v)`; `first(list)` `last(list)`; `join(sep, list)`. Given a
 variable, `push`/`unshift`/`pop`/`shift` also rebind it (`push(l, 4)` alone
-extends `l`); `push` returns the new list, so `l = push(l, 4)` works too.
+extends `l`, `push(o.k, 4)` the list in an object); `push` returns the new list, so `l = push(l, 4)` works too.
 `slice(v, start[, end])` cuts a list or a string.
 
 **Objects** — `o = { a: 1, 'b-c': 2px 3px }` (or one pair per line inside
@@ -532,7 +534,8 @@ value (read a key). An inline literal right after a property name
 `define(name, v, [global])`, `lookup(name)`, `add-property(name, v)` (into
 the enclosing rule, also from a function used in a value), `warn(msg)`
 (`Options.Warn`, else stderr), `+prefix-classes('ui-')` with an indented
-block of rules. `use()` is unsupported (JS plugins).
+block of rules, `+cache(key)` in a mixin (writes its block once per key, then
+`@extend`s it). `use()` is unsupported (JS plugins).
 
 **String** — `unquote(s)` `quote(s)`; `s(fmt, args…)` (sprintf-style);
 `uppercase(s)` `lowercase(s)`; `substr(s, start[, len])`;
@@ -552,7 +555,9 @@ missing); `embedurl('a.svg'[, 'utf8'])` ⇒ a data URL, for files up to 30 KB.
 `unit|rgba|hsla|string|ident|boolean|function|object|null`, of a list its first
 item's (`c is a 'color'` tests for any color); `convert('10px')` ⇒ the value a
 string spells;
-`unit(n)` getter / `unit(n, u)` setter; `match(pattern, s)` (regex);
+`unit(n)` getter / `unit(n, u)` setter, or `(n)px`; `match(pattern, s[, flags])`
+(regex) ⇒ the match and its groups as a list of strings, every match with the flag
+`g`, or null;
 `light(c)` `dark(c)`.
 
 ---
@@ -592,11 +597,15 @@ rule has is an error unless marked `!optional`.
 ```stylus
 @import "reset.css"        // .css / url() / absolute URL -> passthrough, hoisted to top
 @import "partials/theme"   // .styl -> inlined, sharing its variables and mixins
+@import dir + "/theme"     // an expression (or a lone variable) gives the path
+@import "partials/**/*"    // every .styl below partials, sorted by path
+@import "a.css" layer(x)   // conditions on a .css import are kept
 ```
 
 Inlined imports execute in the current scope (so their `=` vars and mixin defs
-become available afterward). Resolution searches `BaseDir` then `IncludePaths`,
-trying the path as given, `+ ".styl"`, and `…/index.styl`. Import cycles are
+become available afterward). Resolution searches the importing file's directory,
+those of the files that led to it, then `IncludePaths`, trying the path as given,
+`+ ".styl"`, `…/index.styl`, `card/card.styl` and `node_modules/…`. Import cycles are
 detected and reported.
 
 ---
@@ -634,7 +643,10 @@ detected and reported.
 - An `@media` nested in another prints after it with both conditions joined
   (`@media screen and (color)`), or not at all when no medium matches both.
 - `@keyframes` (and vendor-prefixed `@-webkit-keyframes`) emit frames literally.
-- `@font-face` / `@page` are declaration blocks.
+- `@font-face`, `@page`, `@property`, `@counter-style` and unknown at-rules outside
+  a selector hold declarations of their own, and nested at-rules (`@top-left` in
+  `@page`). `@layer x {}` is kept though it is empty.
+- An at-rule without a block stays in its rule (`@apply btn`).
 
 ---
 
@@ -664,7 +676,7 @@ Inside `url(...)` and `calc(...)` bare variables are **not** evaluated — use
 - Both syntaxes may be mixed in one file: inside braces the braces give the
   structure, outside them the indentation. One style per file reads better.
 - Not supported: `use()` and the JavaScript-API settings (`include css`, `prefix`,
-  `hoist atrules`), `cache()`, `p()`, `trace()`, `vendors`.
+  `hoist atrules`), `p()`, `trace()`, vendor-prefixed copies of `@keyframes`.
 - `/* … */` comments are kept in pretty output, `/*! … */` in compressed output
   too; `//` comments are never written.
 - Compressed output strips the final `;`, leading zeros (`0.5 → .5`), and uses

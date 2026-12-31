@@ -123,6 +123,7 @@ type mnode struct {
 	kind      mKind
 	sels      []string // mRule: selectors as written in the output
 	head      string   // mAt: header ("@media …"); mRaw: the text
+	keepEmpty bool     // mAt: print it even without kids (css.AtRule.KeepEmpty)
 	prop, val string   // mDecl
 	important bool     // mDecl
 	lead      []string // comments rendered on the lines before the node
@@ -715,9 +716,18 @@ func (m *migrator) decl(s *ast.Declaration, mc *mctx) error {
 			})
 		}
 	}
-	prop, err := m.ev.interpolate(s.Property, ec.scope)
+	prop, err := m.ev.interpolateName(s.Property, ec.scope)
 	if err != nil {
 		return err
+	}
+	if prop != s.Property && !slices.Contains(m.ev.calling, prop) {
+		if _, ok := m.ev.callee(prop, ec.scope); ok {
+			d := *s
+			d.Property = prop
+			return m.ev.withProperty(&propertyInProgress{prop, s.Value, ec.scope}, func() error {
+				return m.mixinCall(transparentCall(&d), mc)
+			})
+		}
 	}
 	prev := m.ev.property
 	m.ev.property = &propertyInProgress{prop, s.Value, ec.scope}
@@ -848,17 +858,9 @@ func scratchRule(sels []string) *css.Rule {
 // hoisted with its combined selectors.
 func (m *migrator) ruleSet(rs *ast.RuleSet, mc *mctx) error {
 	ec := mc.ec
-	selfs := make([]string, len(rs.Selectors))
-	for i, s := range rs.Selectors {
-		r, err := m.ev.interpolate(s, ec.scope)
-		if err != nil {
-			return err
-		}
-		r = unescapeSelector(r)
-		if ec.prefix != "" {
-			r = prefixClasses(r, ec.prefix)
-		}
-		selfs[i] = r
+	selfs, err := m.ev.ruleSelectors(rs, ec)
+	if err != nil {
+		return err
 	}
 	combined, err := nestSelectors(ec.stack, ec.parents, selfs, true)
 	if err != nil {
@@ -1050,6 +1052,11 @@ func (m *migrator) mixinCall(s *ast.MixinCall, mc *mctx) error {
 // user mixin goes through mixinCall and is walked at its {block}.)
 func (m *migrator) blockMixinCall(s *ast.MixinCall, mc *mctx) error {
 	ec := mc.ec
+	if s.Name == "cache" {
+		// It only saves output, which nested CSS has less need of, so the
+		// block is written out for each use.
+		return m.walk(s.Block, mc)
+	}
 	if s.Name != "prefix-classes" {
 		return fmt.Errorf("undefined block mixin %q", s.Name)
 	}
@@ -1181,13 +1188,13 @@ func (m *migrator) forStmt(s *ast.For, mc *mctx) error {
 // are needed right here).
 func (m *migrator) importStmt(s *ast.Import, mc *mctx) error {
 	ec := mc.ec
+	s, err := m.ev.importPath(s, ec.scope)
+	if err != nil {
+		return err
+	}
 	if s.Literal {
-		if s.Once {
-			key := "\x00literal:" + s.Path
-			if m.ev.required[key] {
-				return nil
-			}
-			m.ev.required[key] = true
+		if s.Once && !m.ev.firstLiteral(s.Path, ec.dir) {
+			return nil
 		}
 		mc.node.kids = append(mc.node.kids, &mnode{kind: mRaw, head: importStmt(s.Path)})
 		return nil
@@ -1196,7 +1203,7 @@ func (m *migrator) importStmt(s *ast.Import, mc *mctx) error {
 	if m.ev.opts.Sandbox != nil && m.ev.opts.FS == nil {
 		return limitErr("@import %q: imports need Options.FS in a sandbox", s.Path)
 	}
-	files, err := resolveImport(m.ev.opts.FS, ec.dir, s.Path, m.ev.opts.IncludePaths)
+	files, err := resolveImport(m.ev.opts.FS, ec.dir, s.Path, m.ev.searchPaths())
 	if err != nil {
 		return err
 	}
@@ -1259,7 +1266,9 @@ func (m *migrator) importStmt(s *ast.Import, mc *mctx) error {
 		default:
 			inlined = true
 		}
+		leave := m.ev.enterImport(ec.dir)
 		err = m.walk(sheet.Statements, target)
+		leave()
 		delete(m.ev.importing, abs)
 		if err != nil {
 			return err
@@ -1279,8 +1288,9 @@ func (m *migrator) importStmt(s *ast.Import, mc *mctx) error {
 
 // atRule mirrors evalAtRule. Conditional group rules (@media, @supports,
 // @container, @layer …) stay where they are: CSS nesting allows them
-// inside a style rule, declarations included. @keyframes, @font-face and
-// @page can't sit inside a style rule and are hoisted from one.
+// inside a style rule, declarations included. @keyframes, @font-face, @page
+// and the others with a body of their own can't sit inside a style rule and are
+// hoisted from one.
 func (m *migrator) atRule(s *ast.AtRule, mc *mctx) error {
 	ec := mc.ec
 	params, err := m.ev.interpolate(s.Params, ec.scope)
@@ -1294,13 +1304,17 @@ func (m *migrator) atRule(s *ast.AtRule, mc *mctx) error {
 		return "@" + s.Name + " " + p
 	}
 	if s.Body == nil {
+		if s.Name == "scope" {
+			m.ev.scopeSel = params
+			return nil
+		}
 		if needsBody(s.Name) {
 			return nil
 		}
 		mc.node.kids = append(mc.node.kids, &mnode{kind: mRaw, head: head(params) + ";"})
 		return nil
 	}
-	node := &mnode{kind: mAt}
+	node := &mnode{kind: mAt, keepEmpty: s.Name == "layer" || !needsBody(s.Name) && isEmptyBody(s.Body)}
 	place := func() {
 		if mc.inRule {
 			n, first := m.note(ec, s.Line, s.Col, "hoisted", node.head+" can't nest in a style rule; moved after the enclosing block")
@@ -1311,15 +1325,15 @@ func (m *migrator) atRule(s *ast.AtRule, mc *mctx) error {
 		mc.node.kids = append(mc.node.kids, node)
 	}
 
-	switch atKind(s.Name) {
-	case "font-face", "page", "viewport":
+	switch kind := atKind(s.Name); {
+	case ownBody[kind] || kind != "keyframes" && !groupRules[kind] && len(ec.parents) == 0:
 		node.head = head(params)
 		place()
 		child := &execCtx{scope: ec.scope.Child(), rule: scratchRule([]string{node.head}), sink: ec.sink, dir: ec.dir, file: ec.file, block: ec.block}
 		openRule(child, ec)
 		return m.walk(s.Body, &mctx{ec: child, node: node, chain: mc.chain})
-	case "keyframes":
-		node.head = head(params)
+	case kind == "keyframes":
+		node.head = head(m.ev.keyframesNameVar(params, ec.scope))
 		place()
 		// Frame selectors (from, 50%) never combine with a parent.
 		child := &execCtx{scope: ec.scope.Child(), sink: ec.sink, dir: ec.dir, file: ec.file, block: ec.block}
@@ -1529,12 +1543,11 @@ func (n *mnode) hasOutput() bool {
 			return false
 		}
 	}
-	for _, k := range n.kids {
-		if k.hasOutput() {
-			return true
-		}
-	}
-	return false
+	return n.keepEmpty || n.kidsHaveOutput()
+}
+
+func (n *mnode) kidsHaveOutput() bool {
+	return slices.ContainsFunc(n.kids, (*mnode).hasOutput)
 }
 
 // renderKids prints sibling nodes at depth, blank-line separated between
@@ -1584,6 +1597,10 @@ func (m *migrator) renderKids(kids []*mnode, depth int) string {
 			head := k.head
 			if k.kind == mRule {
 				head = joinSelectors(k.sels, true)
+			}
+			if !k.kidsHaveOutput() {
+				b.WriteString(ind + head + " {}\n")
+				break
 			}
 			b.WriteString(ind + head + " {\n")
 			b.WriteString(m.renderKids(k.kids, depth+1))

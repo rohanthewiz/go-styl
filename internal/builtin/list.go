@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -75,7 +76,9 @@ func unshift(args []value.Value) (value.Value, error) {
 	if len(args) < 2 {
 		return nil, fmt.Errorf("unshift() expects at least 2 arguments, got %d", len(args))
 	}
+	// One at a time, as in Stylus, so the last value ends up first.
 	items := append([]value.Value{}, args[1:]...)
+	slices.Reverse(items)
 	items = append(items, asItems(args[0])...)
 	return &value.List{Items: items, Comma: listComma(args[0])}, nil
 }

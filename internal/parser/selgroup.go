@@ -122,8 +122,12 @@ func isRuleSetHeader(ln *line) bool {
 //   - a leading combinator or selector sigil: `.a`, `#id`, `&:hover`,
 //     `> .a`, `+ .b`, `~ .c`, `[type=text]`, `:hover`, `*`
 //   - a bare identifier or placeholder: `a`, `input`, `$box`
-//   - an identifier glued to a class, id, attribute, or pseudo part:
-//     `a.b`, `a#c`, `input[x]`, `a::before`, `td:nth-child(1)`, `a:hover`
+//   - an identifier glued to a class, id, attribute, or pseudo part, or to a
+//     parent reference: `a.b`, `a#c`, `input[x]`, `a::before`,
+//     `td:nth-child(1)`, `a:hover`, `div&`
+//   - a percentage, which is a keyframe selector: `50%`
+//   - a class anywhere in it: `form .hidden`, `td, .cell` (no value has a word
+//     that starts with a dot)
 //
 // A glued single colon counts only when a known pseudo-class or pseudo-element
 // follows it (Stylus's list), so declarations such as `display:block` or
@@ -145,6 +149,11 @@ func looksLikeSelectorLine(text string) bool {
 		return len(text) == 1 || !isLetterByte(text[1])
 	}
 
+	if isDigitByte(text[0]) {
+		// A keyframe selector, `50%`.
+		num, ok := strings.CutSuffix(text, "%")
+		return ok && strings.Trim(num, "0123456789.") == ""
+	}
 	if !isLetterByte(text[0]) && text[0] != '$' {
 		return false
 	}
@@ -167,8 +176,11 @@ func looksLikeSelectorLine(text string) bool {
 		return true // bare identifier: a type selector
 	}
 
+	if hasClassWord(text[i:]) {
+		return true
+	}
 	switch text[i] {
-	case '.', '#', '[':
+	case '.', '#', '[', '&':
 		return true
 	case ':':
 		if i+1 < len(text) && text[i+1] == ':' {
@@ -179,6 +191,36 @@ func looksLikeSelectorLine(text string) bool {
 			j++
 		}
 		return pseudoSelectors[text[i+1:j]]
+	}
+	return false
+}
+
+// hasClassWord reports whether a word in text starts as a class does, with a dot
+// and a letter, outside strings and brackets.
+func hasClassWord(text string) bool {
+	if !strings.Contains(text, " .") && !strings.Contains(text, ",.") {
+		return false // nearly every line
+	}
+	depth := 0
+	var quote byte
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case strings.IndexByte("([{", c) >= 0:
+			depth++
+		case strings.IndexByte(")]}", c) >= 0:
+			depth--
+		case c == '.' && depth == 0 && i > 0 && (text[i-1] == ' ' || text[i-1] == ',') && i+1 < len(text) && isLetterByte(text[i+1]):
+			return true
+		}
 	}
 	return false
 }

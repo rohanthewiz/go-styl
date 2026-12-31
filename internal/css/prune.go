@@ -50,8 +50,8 @@ func pruneNodes(nodes []Node, used UsedNames, pretty bool) []Node {
 				continue
 			}
 			inner := pruneNodes(node.Nodes, used, pretty)
-			if len(inner) > 0 {
-				out = append(out, &AtRule{Header: node.Header, Nodes: inner, Pos: node.Pos})
+			if len(inner) > 0 || node.KeepEmpty {
+				out = append(out, &AtRule{Header: node.Header, Nodes: inner, Pos: node.Pos, KeepEmpty: node.KeepEmpty})
 			}
 		case *Comment:
 			if node.License {
@@ -123,6 +123,9 @@ func keepSelectors(sels []string, used UsedNames) []string {
 // to the used names. A stray comma-joined group counts as matchable when any
 // of its parts is, so over-grouped input errs toward keeping.
 func selectorMatchable(sel string, used UsedNames) bool {
+	if strings.HasPrefix(sel, "@") {
+		return true // an at-rule's header (`@page cover`), whose words aren't tags
+	}
 	for _, part := range splitTopLevel(sel) {
 		if partMatchable(part, used) {
 			return true
@@ -344,8 +347,8 @@ func pruneKeyframes(nodes []Node, refs map[string]bool) []Node {
 			continue
 		}
 		inner := pruneKeyframes(atr.Nodes, refs)
-		if len(inner) > 0 {
-			out = append(out, &AtRule{Header: atr.Header, Nodes: inner, Pos: atr.Pos})
+		if len(inner) > 0 || atr.KeepEmpty {
+			out = append(out, &AtRule{Header: atr.Header, Nodes: inner, Pos: atr.Pos, KeepEmpty: atr.KeepEmpty})
 		}
 	}
 	return out

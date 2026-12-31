@@ -31,8 +31,11 @@ type Color struct {
 	R, G, B uint8
 	A       float64
 	// HSL marks a color made by hsl() or a function that sets an HSL
-	// component. Only type() reads it ('hsla' rather than 'rgba').
+	// component. type() reads it ('hsla' rather than 'rgba'), and ColorArith.
 	HSL bool
+	// parts are the hue, saturation and lightness an HSL color was made with.
+	// The channels can't give them back: hsl(20, 0, 10) is a gray.
+	parts [3]float64
 }
 
 // Str is a string value. Quote is the original quote rune, or 0 if unquoted.

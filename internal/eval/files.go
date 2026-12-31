@@ -27,7 +27,7 @@ func (ev *evaluator) readAsset(fn, name string) (data []byte, path string, found
 	if ev.opts.Sandbox != nil && ev.opts.FS == nil {
 		return nil, "", false, limitErr("%s(%q): files need Options.FS in a sandbox", fn, name)
 	}
-	files, err := resolveImport(ev.opts.FS, ev.callSite().dir, name, ev.opts.IncludePaths)
+	files, err := resolveImport(ev.opts.FS, ev.callSite().dir, name, ev.searchPaths())
 	if err != nil || len(files) == 0 {
 		return nil, "", false, nil
 	}

@@ -39,6 +39,13 @@ func blockValue(name string, blk *passedBlock) value.Value {
 // condition, so `if block` can ask. (In Stylus it is always true.)
 func noBlock() value.Value { return &value.Ident{Name: "block", Ref: value.Absent} }
 
+// vendors is the variable that Stylus sheets loop over to write out prefixed
+// properties. (Stylus also reads it, to prefix @keyframes; go-styl doesn't
+// prefix anything by itself.)
+var vendors = &value.List{Items: []value.Value{
+	&value.Ident{Name: "moz"}, &value.Ident{Name: "webkit"}, &value.Ident{Name: "o"}, &value.Ident{Name: "ms"}, &value.Ident{Name: "official"},
+}}
+
 // evalWord evaluates a bare word that names no variable.
 func (ev *evaluator) evalWord(name string, scope *Scope) value.Value {
 	if name == "block" && ev.cur != nil && ev.cur.mixin != "" {
@@ -54,15 +61,24 @@ func (ev *evaluator) evalWord(name string, scope *Scope) value.Value {
 		if v, ok := ev.introspect(name); ok {
 			return v
 		}
+		if name != "mixin" {
+			return value.Null{} // outside any body; neither is a word of CSS
+		}
 	}
-	if name == "PI" { // the one constant Stylus defines
+	switch name { // the constants Stylus defines
+	case "PI":
 		return &value.Number{Num: math.Pi}
+	case "vendors":
+		return vendors
 	}
 	// funcNames spares the scope walk for the words that are plain CSS.
 	if ev.funcNames[name] {
 		if cl, ok := scope.GetFunc(name); ok {
 			return funcValue(name, cl)
 		}
+	}
+	if isBuiltinName(name) {
+		return &value.Ident{Name: name, Kind: "function"} // for type(); it prints as the word
 	}
 	return &value.Ident{Name: name}
 }
@@ -267,7 +283,7 @@ func (ev *evaluator) blockSlot(s *ast.BlockSlot, ctx *execCtx) (*execCtx, []ast.
 	}
 	child := &execCtx{scope: blk.scope.Child(), file: blk.file, dir: blk.dir, mixin: blk.mixin, block: blk.outer,
 		rule: ctx.rule, parents: ctx.parents, sink: ctx.sink, stack: ctx.stack, media: ctx.media, at: ctx.at, props: ctx.props,
-		prefix: ctx.prefix, propRule: ctx.propRule}
+		prefix: ctx.prefix, propRule: ctx.propRule, home: blk}
 	return child, blk.body, nil
 }
 

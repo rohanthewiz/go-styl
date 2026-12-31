@@ -170,7 +170,7 @@ func (m *migrator) renderSplit() []MigratedFile {
 	var tokens *mfile
 	if rootRule := m.rootRule(body.String()); rootRule != nil {
 		tokens = &mfile{out: m.tokensOut(), root: &mnode{kind: mAt, isRoot: true, kids: []*mnode{rootRule}}}
-		imp := &mnode{kind: mRaw, head: importStmt(relURL(entry.out, tokens.out))}
+		imp := &mnode{kind: mRaw, head: importStmt(`"` + relURL(entry.out, tokens.out) + `"`)}
 		entry.root.kids = append(entry.root.kids[:top:top], append([]*mnode{imp}, entry.root.kids[top:]...)...)
 	}
 
@@ -233,7 +233,7 @@ func (m *migrator) placeImports(f *mfile, hasCSS func(*mfile) bool) int {
 					fmt.Sprintf("%s emits no CSS (only variables, mixins or functions); no %s written", m.relSource(k.imp.src), k.imp.out))
 				continue // its comments go with it
 			}
-			line := &mnode{kind: mRaw, head: importStmt(relURL(f.out, k.imp.out)), lead: k.lead}
+			line := &mnode{kind: mRaw, head: importStmt(`"` + relURL(f.out, k.imp.out) + `"`), lead: k.lead}
 			if passedRule {
 				n, first := m.note(ec, k.line, k.col, "hoisted",
 					fmt.Sprintf("@import of %s moved to the top of %s (CSS ignores an @import after a rule); its rules now load before the ones above it", k.imp.out, f.out))

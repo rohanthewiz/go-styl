@@ -34,6 +34,10 @@ func ParseColor(text string) (*Color, error) {
 	}
 
 	switch len(hex) {
+	case 1: // #e, a gray: #eee
+		hex = strings.Repeat(hex, 6)
+	case 2: // #1a, also: #1a1a1a
+		hex = strings.Repeat(hex, 3)
 	case 3: // #rgb
 		hex = expand(hex)
 	case 4: // #rgba
@@ -111,7 +115,18 @@ func Arith(op string, a, b *Number) (*Number, error) {
 // Stylus: color op color combines R/G/B and alpha pair-wise; color op number
 // applies the op between each R/G/B channel and the number, leaving alpha.
 // Channels round and clamp to [0,255] (only mix/tint/shade floor).
+//
+// Adding or subtracting a color made by hsl() works on hue, saturation and
+// lightness instead: `red + hsl(20, 0, 10)` turns the hue by 20 degrees.
 func ColorArith(op string, c *Color, rhs Value) (Value, error) {
+	if r, ok := rhs.(*Color); ok && r.HSL && (op == "+" || op == "-") {
+		h, s, l := c.HSLParts()
+		dh, ds, dl := r.parts[0], r.parts[1], r.parts[2]
+		if op == "-" {
+			dh, ds, dl = -dh, -ds, -dl
+		}
+		return NewColorHSL(h+dh, s+ds, l+dl, c.A), nil
+	}
 	apply := func(a, b float64) (float64, error) {
 		switch op {
 		case "+":

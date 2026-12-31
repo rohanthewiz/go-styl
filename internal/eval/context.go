@@ -141,7 +141,7 @@ func biSelector(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) (value
 		levels = parts
 	}
 
-	sels, stack := site.parents, site.stack
+	sels, stack := site.selectorSite()
 	for _, lvl := range levels {
 		selfs := parser.SplitSelectors(lvl)
 		var err error
@@ -150,7 +150,7 @@ func biSelector(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) (value
 		}
 		stack = append(stack[:len(stack):len(stack)], selfs)
 	}
-	if len(sels) == 0 {
+	if len(sels) == 0 && len(levels) == 0 {
 		return &value.Str{Val: "&", Quote: '\''}, nil
 	}
 	return &value.Str{Val: strings.Join(sels, ","), Quote: '\''}, nil
@@ -213,12 +213,14 @@ func biSelectorExists(ev *evaluator, _ *ast.Call, args []value.Value, _ *Scope) 
 		return nil, fmt.Errorf("selector-exists() expects 1 argument, got %d", len(args))
 	}
 	want := normalizeSelector(concatText(args[0])) // a string, or bare words: $box a
-	for _, r := range ev.rules {
-		for _, sel := range r.Selectors {
-			if normalizeSelector(sel) == want {
-				return &value.Bool{Val: true}, nil
-			}
-		}
+	exists := func(sels []string) bool {
+		return slices.ContainsFunc(sels, func(sel string) bool { return normalizeSelector(sel) == want })
+	}
+	// The @extend graph also knows the selectors with a $placeholder, which are
+	// taken off the rules.
+	if slices.ContainsFunc(ev.rules, func(r *css.Rule) bool { return exists(r.Selectors) }) ||
+		slices.ContainsFunc(ev.ext.nodes, func(n *extNode) bool { return exists(n.sels) }) {
+		return &value.Bool{Val: true}, nil
 	}
 	return &value.Bool{Val: false}, nil
 }
@@ -384,6 +386,10 @@ func biOperate(ev *evaluator, _ *ast.Call, args []value.Value, scope *Scope) (va
 	if err != nil {
 		return nil, err
 	}
+	switch name {
+	case ".", "[]": // both take the key as a value
+		return ev.evalIndex(&ast.Index{X: &ast.Const{Value: args[1]}, Index: &ast.Const{Value: args[2]}}, scope)
+	}
 	op, ok := operateOps[name]
 	if !ok {
 		return nil, fmt.Errorf("operate(): unknown operator %q", name)
@@ -439,6 +445,9 @@ func (ev *evaluator) evalBlockMixinCall(s *ast.MixinCall, cl *Closure, ctx *exec
 		_, err = ev.invoke(s.Name, cl, args, ctx, newPassedBlock(s.Block, ctx))
 		return err
 	}
+	if s.Name == "cache" {
+		return ev.evalCache(s, ctx)
+	}
 	if s.Name != "prefix-classes" {
 		return fmt.Errorf("undefined block mixin %q", s.Name)
 	}
@@ -457,6 +466,48 @@ func (ev *evaluator) evalBlockMixinCall(s *ast.MixinCall, cl *Closure, ctx *exec
 	ctx.prefix = prefix
 	defer func() { ctx.prefix = saved }()
 	return ev.execBlock(s.Block, ctx)
+}
+
+// evalCache runs the built-in block mixin cache(key), which writes a block out
+// once and lets the rules that need the same one again extend it:
+//
+//	size(w)                   .a, .b { width: 10px }
+//	  +cache(w)
+//	    width w
+//	.a
+//	  size(10px)
+//	.b
+//	  size(10px)
+//
+// The mixin it is used in is part of the key, and so is the @media around the
+// call, since a rule can't be extended from another one. As in Stylus, the first
+// use runs the block below the current selector and a placeholder, which is what
+// the others extend. That covers the rules nested in the block as well, so a
+// +cache() in there adds nothing and just runs its block.
+func (ev *evaluator) evalCache(s *ast.MixinCall, ctx *execCtx) error {
+	args, err := ev.mixinArgs(s, ctx.scope)
+	if err != nil {
+		return err
+	}
+	key := ctx.media + "\x00" + ctx.mixin
+	for _, a := range args.items {
+		key += "\x00" + a.CSS(true)
+	}
+	placeholder := "$cache-placeholder-for-"
+	if id, ok := ev.cached[key]; ok {
+		return ev.evalExtend(&ast.Extend{Targets: []ast.ExtendTarget{{Selector: placeholder + strconv.Itoa(id)}}, Line: s.Line, Col: s.Col}, ctx)
+	}
+	if ev.caching > 0 {
+		return ev.execBlock(s.Block, ctx)
+	}
+	ev.caching++
+	defer func() { ev.caching-- }()
+	if ev.cached == nil {
+		ev.cached = map[string]int{}
+	}
+	id := len(ev.cached)
+	ev.cached[key] = id
+	return ev.evalRuleSet(&ast.RuleSet{Selectors: []string{"&", "/" + placeholder + strconv.Itoa(id)}, Body: s.Block, Line: s.Line, Col: s.Col}, ctx)
 }
 
 // prefixClasses inserts prefix after every '.' that begins a class name
@@ -491,19 +542,21 @@ func isClassRune(c rune) bool {
 // mutateListVar gives push/append/unshift/prepend/pop/shift Stylus's
 // in-place effect: when the list argument is a variable, the variable is
 // rebound to the list the call leaves behind (with the item added, or the
-// popped/shifted item removed), in the scope that defines it.
+// popped/shifted item removed), in the scope that defines it. A list held by an
+// object or another list (`push(cache[key], x)`) is replaced there.
 //
 // The return values stay go-styl's: push/unshift return the new list (Stylus
 // returns its length), so `l = push(l, x)` keeps working. And go-styl lists
 // are still values: after `b = a`, push(b, x) changes b only (in Stylus both
 // names share one mutated list).
-func (ev *evaluator) mutateListVar(c *ast.Call, args []value.Value, result value.Value, scope *Scope) {
+func (ev *evaluator) mutateListVar(c *ast.Call, args []value.Value, result value.Value, scope *Scope) error {
 	if len(c.Args) == 0 || len(args) == 0 {
-		return
+		return nil
 	}
-	id, ok := c.Args[0].(*ast.Ident)
-	if !ok {
-		return
+	switch c.Args[0].(type) {
+	case *ast.Ident, *ast.Member, *ast.Index:
+	default:
+		return nil
 	}
 	var next value.Value
 	switch c.Name {
@@ -512,7 +565,7 @@ func (ev *evaluator) mutateListVar(c *ast.Call, args []value.Value, result value
 	case "pop", "shift":
 		items, comma := listParts(args[0])
 		if len(items) == 0 {
-			return
+			return nil
 		}
 		if c.Name == "pop" {
 			items = items[:len(items)-1]
@@ -521,13 +574,12 @@ func (ev *evaluator) mutateListVar(c *ast.Call, args []value.Value, result value
 		}
 		next = &value.List{Items: append([]value.Value(nil), items...), Comma: comma}
 	default:
-		return
+		return nil
 	}
-	owner := scope.Owner(id.Name)
-	if owner == nil {
-		return // a bare word, not a variable
+	if id, ok := c.Args[0].(*ast.Ident); ok && scope.Owner(id.Name) == nil {
+		return nil // a bare word, not a variable
 	}
-	owner.Set(id.Name, ev.wrapVar(id.Name, owner, next))
+	return ev.assignTo(c.Args[0], scope, func(value.Value, bool) (value.Value, error) { return next, nil })
 }
 
 // listParts returns the items a value represents as a list (null is empty, a

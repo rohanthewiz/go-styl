@@ -12,7 +12,7 @@ func init() {
 	register("typeof(value)", typeOf)
 	register("type(value)", typeOf)
 	register("unit(unit, type?)", unit)
-	register("match(pattern, val)", match)
+	register("match(pattern, val, flags?)", match)
 	register("light(color)", light)
 	register("dark(color)", dark)
 	register("opposite-position(positions)", oppositePosition)
@@ -71,18 +71,59 @@ func unit(args []value.Value) (value.Value, error) {
 	return &value.Number{Num: n.Num, Unit: u}, nil
 }
 
-// match(pattern, str) reports whether str matches the regular expression pattern.
+// match(pattern, str, flags?) matches str against a regular expression. As in
+// Stylus (and JavaScript) the result is a list: the text matched, then that of
+// each group, null for one that took no part. With the flag g it is every match
+// instead, without the groups. It is null when nothing matches, so the call works
+// as a condition. The other flags are i and m.
+//
+//	match('^(\w+)=(.*)', 'a=1')        'a=1' 'a' '1'
+//	match('a', 'banana', 'g')          'a' 'a' 'a'
 func match(args []value.Value) (value.Value, error) {
-	if err := wantArgs("match", args, 2); err != nil {
-		return nil, err
+	if len(args) < 2 || len(args) > 3 {
+		return nil, fmt.Errorf("match() expects 2 or 3 arguments, got %d", len(args))
 	}
 	pat := strVal(args[0])
 	subject := strVal(args[1])
-	re, err := regexp.Compile(pat)
+	flags, all := "", false
+	if len(args) == 3 {
+		for _, f := range strVal(args[2]) {
+			switch f {
+			case 'g':
+				all = true
+			case 'i', 'm':
+				flags += string(f)
+			default:
+				return nil, fmt.Errorf("match(): unknown flag %q (there are g, i and m)", f)
+			}
+		}
+	}
+	if flags != "" {
+		flags = "(?" + flags + ")"
+	}
+	re, err := regexp.Compile(flags + pat)
 	if err != nil {
 		return nil, fmt.Errorf("match(): invalid pattern %q: %w", pat, err)
 	}
-	return &value.Bool{Val: re.MatchString(subject)}, nil
+
+	out := &value.List{}
+	if all {
+		for _, m := range re.FindAllString(subject, -1) {
+			out.Items = append(out.Items, quoted(m))
+		}
+	} else if at := re.FindStringSubmatchIndex(subject); at != nil {
+		for i := 0; i < len(at); i += 2 {
+			if at[i] < 0 {
+				out.Items = append(out.Items, value.Null{})
+				continue
+			}
+			out.Items = append(out.Items, quoted(subject[at[i]:at[i+1]]))
+		}
+	}
+	if len(out.Items) == 0 {
+		return value.Null{}, nil
+	}
+	return out, nil
 }
 
 func light(args []value.Value) (value.Value, error) {

@@ -13,10 +13,12 @@ import (
 // Interpolation (`{expr}`) shares the brace character with block delimiters. They
 // are told apart structurally: an interpolation brace is glued (no space) to an
 // identifier on its left or right and holds an expression, whereas a block brace
-// stands alone or holds declarations (`.a{color:red}`). This means a stand-alone
-// `{expr}` in value position (e.g. `width {x}`) is not supported in brace syntax —
-// use the bare variable (`width x`) instead. So is a glued block of one bare call
-// (`.a{clearfix()}`), which reads as interpolation; write `.a {clearfix()}`.
+// stands alone or holds declarations (`.a{color:red}`). An `{expr}` that stands
+// alone is interpolation where a block can't be (`{a} {b} {`, see isLoneInterp).
+// This means a stand-alone `{expr}` in value position (e.g. `width {x}`) is not
+// supported in brace syntax — use the bare variable (`width x`) instead. So is a
+// glued block of one bare call (`.a{clearfix()}`), which reads as interpolation;
+// write `.a {clearfix()}`.
 
 // usesBraces reports whether src contains a block-delimiting `{...}` (as opposed
 // to only interpolation), in which case it should be normalized before parsing.
@@ -26,10 +28,20 @@ func usesBraces(src string) bool {
 	scanStructural(runes, scanHandlers{
 		block: func(open, close int) bool {
 			// A block's body spans lines or carries a declaration separator.
-			body := string(runes[open+1 : close])
-			if strings.ContainsAny(body, "\n;:") || strings.TrimSpace(body) == "" {
-				found = true
+			// One in a string isn't: `{'a:hover'}`.
+			blank := true
+			for i := open + 1; i < close && !found; i++ {
+				switch c := runes[i]; c {
+				case '"', '\'':
+					i = skipString(runes, i) - 1
+					blank = false
+				case '\n', ';', ':':
+					found = true
+				default:
+					blank = blank && isSpace(c)
+				}
 			}
+			found = found || blank || isDefBrace(runes, open, close)
 			return found // stop early once we know
 		},
 	})
@@ -361,7 +373,7 @@ func scanStructural(runes []rune, h scanHandlers) {
 				end = matchObjectBrace(runes, i) // its strings may hold braces
 			}
 			if end >= 0 &&
-				(isInterpBrace(runes, i, end) || isObjectBrace(runes, i) || isCodeBrace(runes, i) || isSlotBrace(runes, i, end)) {
+				(isInterpBrace(runes, i, end) || isLoneInterp(runes, i, end) || isObjectBrace(runes, i) || isCodeBrace(runes, i) || isSlotBrace(runes, i, end)) {
 				if h.interp != nil {
 					if h.at != nil {
 						h.at(i)
@@ -468,7 +480,7 @@ func matchRuneBrace(runes []rune, open int) int {
 // interpolation group rather than a block delimiter: it is glued (no whitespace)
 // to an identifier-like character on its left or immediately after its close.
 func isInterpBrace(runes []rune, open, close int) bool {
-	if holdsDeclarations(runes[open+1 : close]) {
+	if holdsDeclarations(runes[open+1:close]) || isDefBrace(runes, open, close) {
 		return false
 	}
 	if open > 0 && isGlue(runes[open-1]) {
@@ -477,6 +489,119 @@ func isInterpBrace(runes []rune, open, close int) bool {
 	// A ':' after it makes it a property's name or takes a pseudo-class:
 	// `{prop}: 1px`, `{sel}:hover`.
 	return close+1 < len(runes) && (isGlue(runes[close+1]) || runes[close+1] == ':')
+}
+
+// isLoneInterp reports whether the `{…}` spanning [open,close] is interpolation
+// although blanks set it apart from the rest of its line. It holds an
+// expression, and stands where a block can't:
+//
+//	{a} {b} {           before another `{`
+//	{sel}, .c {         at the start of a statement that goes on after it, or
+//	.d, {sel} > .c {    before a comma or combinator
+//	{i * 10 + '%'}      alone on its line, over an indented body
+//	  top i
+//
+// `body {form} li {` stays ambiguous, as `.a {clearfix()} .b {` has a block
+// there, and is read as one.
+func isLoneInterp(runes []rune, open, close int) bool {
+	if holdsDeclarations(runes[open+1 : close]) {
+		return false
+	}
+	// No statement starts with a string, so `{'foo' + i}` can't be a block.
+	for _, c := range runes[open+1 : close] {
+		if !isSpace(c) {
+			if c == '"' || c == '\'' {
+				return true
+			}
+			break
+		}
+	}
+	// The nearest characters around it on the line, 0 at either end.
+	near := func(i, step int) rune {
+		for ; i >= 0 && i < len(runes) && runes[i] != '\n'; i += step {
+			if !isSpace(runes[i]) {
+				return runes[i]
+			}
+		}
+		return 0
+	}
+	before, after := near(open-1, -1), near(close+1, 1)
+	starts := before == 0 || strings.ContainsRune(";{}", before)
+	switch {
+	case after == '{', strings.ContainsRune(",>+~", after) && after != 0:
+		return true
+	case starts && after != 0:
+		return !strings.ContainsRune(";}", after)
+	case before == 0:
+		// Over a deeper line it is a selector. A header with its braces on the
+		// next line has nothing below them: `.a` over `{ clearfix() }`.
+		return indentAfter(runes, close) > lineIndent(runes, open)
+	case after == 0 && lineStartsWith(runes, open, '@'):
+		// `@keyframes {name}` over its indented body.
+		return indentAfter(runes, close) > lineIndent(runes, open)
+	}
+	return false
+}
+
+// lineStartsWith reports whether c is the first character, after indentation,
+// of the line that runes[at] is on.
+func lineStartsWith(runes []rune, at int, c rune) bool {
+	first := at
+	for i := at; i >= 0 && runes[i] != '\n'; i-- {
+		if !isSpace(runes[i]) {
+			first = i
+		}
+	}
+	return runes[first] == c
+}
+
+// lineIndent returns the indentation width of the line that runes[at] is on.
+func lineIndent(runes []rune, at int) int {
+	for at > 0 && runes[at-1] != '\n' {
+		at--
+	}
+	end := at
+	for end < len(runes) && isSpace(runes[end]) {
+		end++
+	}
+	width, _ := splitIndent(string(runes[at:end]) + "x")
+	return width
+}
+
+// indentAfter returns the indentation width of the first line below runes[at]
+// that isn't blank, or -1.
+func indentAfter(runes []rune, at int) int {
+	for i := at; i < len(runes); i++ {
+		if runes[i] != '\n' {
+			continue
+		}
+		j := i + 1
+		for j < len(runes) && isSpace(runes[j]) {
+			j++
+		}
+		if j < len(runes) && runes[j] != '\n' {
+			return lineIndent(runes, j)
+		}
+	}
+	return -1
+}
+
+// isDefBrace reports whether the `{…}` spanning [open,close] is the body of a
+// function written on one line, `big(n){ n > 100 }`. Its header is all there is
+// in front of it, and nothing follows it.
+func isDefBrace(runes []rune, open, close int) bool {
+	start := open
+	for start > 0 && runes[start-1] != '\n' {
+		start--
+	}
+	for i := close + 1; i < len(runes) && runes[i] != '\n'; i++ {
+		if !isSpace(runes[i]) {
+			return false
+		}
+	}
+	head := strings.TrimSpace(string(runes[start:open]))
+	name, args, ok := strings.Cut(head, "(")
+	return ok && isPlainWord(name) && strings.HasSuffix(args, ")") && !strings.ContainsAny(args, "({")
 }
 
 // holdsDeclarations reports whether the text between a pair of braces is a

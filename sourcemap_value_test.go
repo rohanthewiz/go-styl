@@ -368,3 +368,19 @@ func TestSourceMapMapFile(t *testing.T) {
 		checkMap(t, res, []string{"../styles/input.styl", "../styles/partials/_a.styl"}, nil)
 	})
 }
+
+// TestSourceMapImportedAtRule: declarations directly in an at-rule map to the
+// file they are in, like those of a rule.
+func TestSourceMapImportedAtRule(t *testing.T) {
+	fsys := fstest.MapFS{"font.styl": &fstest.MapFile{Data: []byte("\n@font-face\n  font-family x\n@keyframes k\n  from\n    top 7px\n")}}
+	css, mapJSON, err := styl.CompileMap("@import 'font'\n", styl.Options{FS: fsys})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for gen, want := range map[string]string{"font-family": "font-family x", "7px": "7px"} {
+		source, text, ok := segmentAt(t, css, mapJSON, gen)
+		if !ok || source != "font.styl" || text != want {
+			t.Errorf("%q maps to %q in %q (%v), want %q in font.styl", gen, text, source, ok, want)
+		}
+	}
+}
