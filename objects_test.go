@@ -194,3 +194,32 @@ opt = json('missing.json', { hash: true, optional: true })
 		t.Errorf("Deps %v should include data.json", res.Deps)
 	}
 }
+
+// TestObjectInList: an object literal can be any item of a value, also over several
+// lines (N-087). The brace scan runs before anything is parsed, and used to take
+// such a `{` for a block.
+func TestObjectInList(t *testing.T) {
+	runCompileCases(t, []compileCase{
+		{"assignment", "c = 1 {z: 2}\n.a\n  top length(c) c[1].z\n", ".a{top:2 2}"},
+		{"in parentheses", "c = (1 {z: 2})\n.a\n  top length(c) c[1].z\n", ".a{top:2 2}"},
+		{"several", "c = {z: 1} {z: 2} 3 {}\n.a\n  top length(c) c[1].z\n", ".a{top:4 2}"},
+		{"over lines", "c = {z: 1} 2 {\n  z: 3\n  y: {\n    x: 4\n  }\n} 5\n.a\n  top length(c) c[2].y.x\n", ".a{top:4 4}"},
+		{"argument", ".a\n  top length(1 {z: 1} 2)\n", ".a{top:3}"},
+		{"argument over lines", ".a\n  top length(1 {\n    z: 1\n  } 2)\n  left 0\n", ".a{top:3;left:0}"},
+		{"operand", "c = 'x' + {z: 1}\n.a\n  top c\n", ".a{top:'x{z: 1}'}"},
+		{"key and item", "o = {}\no.k = 1 {z: 2}\no.k[2] = 1 {z: 3}\n.a\n  top o.k[1].z o.k[2][1].z\n", ".a{top:2 3}"},
+		{"other operators", "c ?= 1 {z: 2}\nd := 1 {z: 3}\n.a\n  top c[1].z d[1].z\n", ".a{top:2 3}"},
+		{"return", "f()\n  return 1 {z: 2}\n.a\n  top f()[1].z\n", ".a{top:2}"},
+		{"brace syntax", "c = 1 {z: 2}; d = 3 {z: 4};\n.a { top: c[1].z; left: d[1].z }\n", ".a{top:2;left:4}"},
+
+		// These are blocks, or interpolation.
+		{"after an assignment", "c = 1; .a { top: c } .b { left: c }\n", ".a{top:1}.b{left:1}"},
+		{"default value", "f(a = 1) { top: a }\n.a { f() }\n", ".a{top:1}"},
+		{"condition", "x = 1\n.a {\n  if x == 1 { top: x }\n  if (x = 2) { left: x }\n}\n", ".a{top:1;left:2}"},
+		{"attribute", ".a[b=c] { top: 0 }\n.a[b='='] .c { top: 1 }\n", ".a[b=c]{top:0}.a[b='='] .c{top:1}"},
+		{"parenthesis in a string or comment", ".a[b='('] { top: 0 }\n.c /* ( = */ { top: 1 }\n", ".a[b='(']{top:0}.c{top:1}"},
+		{"range query", "@media (width >= 100px) { .a { top: 0 } }\n", "@media (width >= 100px){.a{top:0}}"},
+		{"interpolation", "x = 5\nc = 1 {x}\n.a\n  top c\n", ".a{top:1 5}"},
+		{"code", "c = @block { top: 0 }\nd = @(a) { a * 2 }\n.a { {c}; left: d(2) }\n", ".a{top:0;left:4}"},
+	})
+}

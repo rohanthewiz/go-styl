@@ -309,6 +309,7 @@ func scanStructural(runes []rune, h scanHandlers) {
 	// newline and block brace, so an unbalanced `(` can only swallow the
 	// `;` of its own line.
 	parens := 0
+	stmtStart := 0 // where the current statement begins, on its line
 
 	for i := 0; i < n; i++ {
 		c := runes[i]
@@ -373,7 +374,8 @@ func scanStructural(runes []rune, h scanHandlers) {
 				end = matchObjectBrace(runes, i) // its strings may hold braces
 			}
 			if end >= 0 &&
-				(isInterpBrace(runes, i, end) || isLoneInterp(runes, i, end) || isObjectBrace(runes, i) || isCodeBrace(runes, i) || isSlotBrace(runes, i, end)) {
+				(isInterpBrace(runes, i, end) || isLoneInterp(runes, i, end) || isObjectBrace(runes, i) || isLaterObject(runes, stmtStart, i, parens) ||
+					isCodeBrace(runes, i) || isSlotBrace(runes, i, end)) {
 				if h.interp != nil {
 					if h.at != nil {
 						h.at(i)
@@ -387,14 +389,14 @@ func scanStructural(runes []rune, h scanHandlers) {
 						return
 					}
 				}
-				parens = 0
+				parens, stmtStart = 0, i+1
 				if h.open != nil {
 					h.open()
 				}
 			}
 
 		case c == '}':
-			parens = 0
+			parens, stmtStart = 0, i+1
 			if h.close != nil {
 				h.close()
 			}
@@ -403,12 +405,13 @@ func scanStructural(runes []rune, h scanHandlers) {
 			emitText(i, ";")
 
 		case c == ';':
+			stmtStart = i + 1
 			if h.semi != nil {
 				h.semi()
 			}
 
 		case c == '\n':
-			parens = 0
+			parens, stmtStart = 0, i+1
 			if h.newline != nil {
 				h.newline()
 			}

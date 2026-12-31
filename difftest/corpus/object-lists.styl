@@ -1,0 +1,28 @@
+// Object literals that aren't the first item of a value.
+a = 1 {z: 1}
+b = (1 {z: 1})
+c = {z: 1} {z: 2}
+d = {z: 1}, 2 {z: 2} {}
+e = foo {
+  z: 1
+  y: {
+    x: 2
+  }
+} bar
+o = {}
+o.k = 1 {z: 3}
+pair()
+  return 1 {z: 4}
+f = pair()
+x = y
+g = 1 {x: 5}
+
+.lengths
+  content length(a) length(b) length(c) length(d) length(e) length(o.k) length(f) length(g)
+
+.types
+  content typeof(a[1]) typeof(b[1]) typeof(c[1]) typeof(e[1]) typeof(f[1]) typeof(g[1])
+
+for item in c
+  .z-{item.z}
+    top item.z

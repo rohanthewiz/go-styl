@@ -45,12 +45,6 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   `:root` alone, `settleProps` could write out every stale reference instead of
   only those in a circle.
 
-- **N-087** · raised `2026-1231-1229-go-styl-n083-n086-circular-objects-sandbox-memory` · value low
-  An object literal after another item of a list isn't read as one: `c = 1 {z: 1}`
-  prints `c = 1{z:1}` into the CSS, without an error, and `c = (1 {z: 1})` is a
-  syntax error. In Stylus both are a list of two. Inside an object
-  (`{k: 1 {z: 1}}`) it works.
-
 ## Roadmap
 
 Wanted, but deferred on purpose.
@@ -82,6 +76,13 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-087** · raised `2026-1231-1229-go-styl-n083-n086-circular-objects-sandbox-memory` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
+  An object literal can be any item of a value: `c = 1 {z: 1}`, `(1 {z: 1})`,
+  `{a: 1} {b: 2}`, `'x' + {z: 1}`, also over several lines and in a function's
+  arguments. After a property (`top 1 {z: 1}`) a `{` still opens a block.
+  - `isLaterObject` in `internal/parser/objects.go`; `TestObjectInList` in
+    `objects_test.go`, `difftest/corpus/object-lists.styl`.
 
 - **N-084** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
   The key of `+cache(l)` has the value of an exposed variable as well as the
