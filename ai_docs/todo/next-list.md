@@ -45,14 +45,6 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   `:root` alone, `settleProps` could write out every stale reference instead of
   only those in a circle.
 
-- **N-089** · raised `2026-1231-1249-go-styl-n082-n084-n085-n087-n088-braces-objects-nesting` · value low
-  A megabyte of statements inside 250 open braces (`a{a{a{… b: c; b: c; …`) takes
-  0.8 GB and a second to read, in a sandbox too. `bracesToIndent` in
-  `internal/parser/braces.go` writes every statement on a line of its own with its
-  full indentation, which is 500 blanks here, and the text is copied a few times
-  after that. It is bounded by the nesting limit and `MaxSourceBytes`. Handing the
-  depth over next to the text, as `srcPos` does for positions, would avoid it.
-
 ## Roadmap
 
 Wanted, but deferred on purpose.
@@ -84,6 +76,16 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-089** · raised `2026-1231-1249-go-styl-n082-n084-n085-n087-n088-braces-objects-nesting` · closed 2026-12-31, `2026-1231-1307-go-styl-n089-deep-braces-memory`
+  A sheet in braces takes the same memory however deep its blocks nest: a megabyte
+  of statements in 250 blocks allocates 323 MB, as in one block, and it was 1.7 GB.
+  The depth is handed over next to the text and not written as blanks. Also,
+  positions after an interpolation over two lines are right in a sheet with braces;
+  they were some lines too far down.
+  - `outLine` in `internal/parser/braces.go`, `buildTree` in
+    `internal/parser/parser.go`; `TestDeepBlocksMemory` and
+    `TestPositionAfterStatementOverLines` in `nesting_test.go`.
 
 - **N-088** · raised and closed 2026-12-31, `2026-1231-1249-go-styl-n082-n084-n085-n087-n088-braces-objects-nesting`
   Source can't overflow the stack or stall the parser. A 1 MB sheet of `((((…` was
