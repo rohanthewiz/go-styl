@@ -364,8 +364,8 @@ func mergeInto(dest, src *value.Hash, deep bool) error {
 			sv, _ := src.Get(k)
 			if deep {
 				dv, _ := dest.Get(k)
-				dh, dok := dv.(*value.Hash)
-				sh, sok := sv.(*value.Hash)
+				dh, dok := value.Deref(dv).(*value.Hash) // either can be an exposed variable
+				sh, sok := value.Deref(sv).(*value.Hash)
 				if dok && sok {
 					p := pair{dh, sh}
 					if seen[p] {

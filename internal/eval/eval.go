@@ -1535,7 +1535,7 @@ func (ev *evaluator) literalCall(c *ast.Call, args callArgs) (value.Value, error
 	if err := ev.checkOperands(true, vals...); err != nil {
 		return nil, err
 	}
-	return ev.checkMade(cssCall(vals, func(vals []value.Value) string {
+	return ev.checkMade(ev.cssCall(vals, func(vals []value.Value) string {
 		parts := make([]string, len(vals))
 		for i, v := range vals {
 			parts[i] = labels[i] + v.CSS(ev.opts.Pretty)

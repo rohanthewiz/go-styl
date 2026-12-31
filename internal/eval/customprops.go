@@ -29,6 +29,7 @@ import (
 //	interpolation and url()    .a-{l 2px}
 //	queries                    @media (min-width: foo(l))
 //	keys of an object          obj[foo(l)]
+//	the text of an object      'x' + {a: l}
 //
 // The exceptions are the built-ins that only hand a value on (handsOn), such as
 // push(): what they return is still a value, and its items stay live.
@@ -86,7 +87,9 @@ var takesObjects = map[string]bool{
 //
 // A value without references, nearly every one, is returned as it is and not
 // copied. An object always is: it is shared by reference, so a copy would lose
-// what is assigned to it later.
+// what is assigned to it later. It doesn't need one either, since an object prints
+// and compares with the values of the variables in it (see value/print.go and
+// value.Equal).
 func (ev *evaluator) concrete(v value.Value) value.Value {
 	v = value.Deref(v)
 	if len(varsIn(nil, v)) == 0 {
@@ -209,16 +212,47 @@ func refersToItself(w *value.Var, final map[string]*value.Var) bool {
 
 // cssCall makes the text of a CSS call. When the arguments refer to exposed
 // variables, it keeps them, so that mapVars can write the call again.
-func cssCall(args []value.Value, write func([]value.Value) string) *value.Ident {
+func (ev *evaluator) cssCall(args []value.Value, write func([]value.Value) string) *value.Ident {
 	id := &value.Ident{Name: write(args)}
 	if len(varsIn(nil, args...)) > 0 {
-		id.Call = &value.CSSCall{Args: args, Write: func(args []value.Value) *value.Ident { return cssCall(args, write) }}
+		// An object can change after this, but the call is the text it had now.
+		kept := make([]value.Value, len(args))
+		for i, a := range args {
+			kept[i] = ev.objectsAsText(a)
+		}
+		id.Call = &value.CSSCall{
+			Args:  kept,
+			Write: func(args []value.Value) *value.Ident { return ev.cssCall(args, write) },
+			Plain: func() *value.Ident { return ev.concrete(id).(*value.Ident) },
+		}
 	}
 	return id
 }
 
-// varsIn appends the exposed variables that the text of vals refers to. It
-// doesn't look into an object, which is not a CSS value.
+// objectsAsText returns v with the text of each object in place of the object.
+func (ev *evaluator) objectsAsText(v value.Value) value.Value {
+	if !holdsObject(v) {
+		return v
+	}
+	switch t := v.(type) {
+	case *value.Hash:
+		return &value.Ident{Name: t.CSS(ev.opts.Pretty)}
+	case *value.List:
+		items := make([]value.Value, len(t.Items))
+		for i, it := range t.Items {
+			items[i] = ev.objectsAsText(it)
+		}
+		return &value.List{Items: items, Comma: t.Comma}
+	case *value.SlashList:
+		return &value.SlashList{L: ev.objectsAsText(t.L), R: ev.objectsAsText(t.R)}
+	case *value.Var:
+		return &value.Var{Name: t.Name, Inner: ev.objectsAsText(t.Inner)}
+	}
+	return v
+}
+
+// varsIn appends the exposed variables that the text of vals refers to. There are
+// none in the text of an object, which has their values.
 func varsIn(out []*value.Var, vals ...value.Value) []*value.Var {
 	for _, v := range vals {
 		switch t := v.(type) {

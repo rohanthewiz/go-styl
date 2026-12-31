@@ -197,7 +197,7 @@ func (ev *evaluator) mathCall(name string, args []value.Value) (value.Value, err
 	if ev.opts.Pretty {
 		sep = ", "
 	}
-	return ev.checkMade(cssCall(args, func(args []value.Value) string {
+	return ev.checkMade(ev.cssCall(args, func(args []value.Value) string {
 		unit := firstUnit(args...)
 		parts := make([]string, len(args))
 		for i, a := range args {

@@ -69,9 +69,13 @@ type Ident struct {
 // CSSCall is what the text of a CSS call was made from. A list still has its Var
 // items when it is printed, but a call is text from the start, and this allows
 // writing it again with other arguments: foo(var(--x)) as foo(1px).
+//
+// Plain writes it with the compile-time values of the variables. It is a function,
+// as it is rarely needed.
 type CSSCall struct {
 	Args  []Value
 	Write func(args []Value) *Ident
+	Plain func() *Ident
 }
 
 // Absent is the Ref of a word for a block that wasn't passed. It is false as a

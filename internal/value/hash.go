@@ -100,6 +100,12 @@ func cloneIn(v Value, open map[*Hash]*Hash) Value {
 		if items != nil {
 			return &List{Items: items, Comma: t.Comma}
 		}
+	case *Var:
+		// An exposed variable that holds an object. The copy is no longer what
+		// var(--name) stands for, so it is the value alone.
+		if c := cloneIn(t.Inner, open); c != t.Inner {
+			return c
+		}
 	}
 	return v
 }

@@ -273,6 +273,7 @@ function: with `gap = 8px`, `sum(gap 2px)` is `10px` and `'x' + foo(gap)` is
 `unshift()`, `pop()`, `shift()`, `first()`, `last()`, `slice()` of a list,
 `keys()`, `values()`, `clone()`, `merge()`, `define()` and `add-property()`. So
 `first(gap 2px)` is `var(--gap)`.
+An object prints with the values, `{a: 8px}`, but `obj.a` is `var(--gap)`.
 
 A token can be assigned again from itself, as in
 `shadow = shadow, 0 0 4px #000`. CSS doesn't allow a custom property that refers

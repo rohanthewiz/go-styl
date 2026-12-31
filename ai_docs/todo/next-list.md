@@ -52,12 +52,6 @@ others have a note with the reason in `difftest/upstream_known_diffs.txt`.
   The value alone isn't enough, because a block for `1px` and a live one for
   `var(--l)` are not the same. `evalCache` in `internal/eval/context.go`.
 
-- **N-085** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · value low
-  An exposed variable inside an object isn't resolved: with `l = 1px`, `{a: l}`
-  and `{a: 1px}` are not equal, and `'x' + {a: l}` gives `'x{a: var(--l)}'`.
-  `concrete` leaves objects alone because they are shared by reference. An object
-  can contain itself (N-083), so this walk needs a guard as well.
-
 - **N-087** · raised `2026-1231-1229-go-styl-n083-n086-circular-objects-sandbox-memory` · value low
   An object literal after another item of a list isn't read as one: `c = 1 {z: 1}`
   prints `c = 1{z:1}` into the CSS, without an error, and `c = (1 {z: 1})` is a
@@ -95,6 +89,15 @@ None.
 
 Closures before this file was seeded (M1–M15, M6a correctness fixes, etc.)
 are recorded in the session docs.
+
+- **N-085** · raised `2026-1231-1209-go-styl-n081-exposed-variables-inside-values` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
+  An object prints and compares with the values of the exposed variables in it:
+  with `l = 1px`, `{a: l}` equals `{a: 1px}` and prints `{a: 1px}`. It is still the
+  same object, and `o.a` is still `var(--l)`. `clone()` and a deep `merge()` also
+  see an object that is itself an exposed variable.
+  - `internal/value/print.go`, `comparand` in `internal/value/equal.go`,
+    `CSSCall.Plain`, `cssCall` in `internal/eval/customprops.go`;
+    `TestExposedObject` in `concrete_test.go`.
 
 - **N-082** · raised `2026-1231-1154-go-styl-n077-quoted-interpolation` · closed 2026-12-31, `2026-1231-1300-go-styl-n082-n084-n085-braces-cache-objects`
   `\{x}` is text and no interpolation in selectors, at-rules, `calc()` and `url()`

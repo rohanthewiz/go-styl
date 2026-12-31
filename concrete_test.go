@@ -69,6 +69,22 @@ func TestExposedVariableInsideValue(t *testing.T) {
 		// A variable that has another one in it, and one level deeper.
 		{"join(' ', pair foo(bar(l), 1px (l w)))", "'k 5px foo(bar(1px),1px 1px a)'"},
 
+		// An object prints and compares with the values. It stays the same object,
+		// and what is read from it is live (N-085).
+		{"'x' + first({a: l, b: foo(l) 2px})", "'x{a: 1px, b: foo(1px) 2px}'"},
+		{"'x' + first({a: {b: pair}})", "'x{a: {b: k 5px}}'"},
+		{"join(' ', l, {a: l})", "'1px {a: 1px}'"},
+		{"'{o}'", "'{a: 1px, b: foo(1px), c: {d: 1px 2px}}'"},
+		{"foo({a: l}, l)", "foo({a: 1px},var(--l))"},
+		{"({a: l} == {a: 1px}) ? yes : no", "yes"},
+		{"({a: 1px} == {a: l}) ? yes : no", "yes"},
+		{"({a: foo(l)} == {a: foo(1px)}) ? yes : no", "yes"},
+		{"({a: (b (c foo(l)))} == {a: (b (c foo(2px)))}) ? yes : no", "no"},
+		{"index(push(1, {a: 1px, b: foo(1px), c: {d: 1px 2px}}), o)", "1"},
+		{"o.a o.b o.c.d", "var(--l) foo(var(--l)) var(--l) 2px"},
+		{"clone(o).c.d", "var(--l) 2px"},
+		{"merge({c: {e: 1}}, o, true).c.d", "var(--l) 2px"},
+
 		// Handing a value on keeps it live.
 		{"push(l 2px, foo(l))", "var(--l) 2px foo(var(--l))"},
 		{"append(l 2px, 3px)", "var(--l) 2px 3px"},
@@ -97,7 +113,7 @@ func TestExposedVariableInsideValue(t *testing.T) {
 		// A pair that is a variable is still a pair.
 		{"values(pair (b 2px))", "5px 2px"},
 	} {
-		got, err := exposed(t, ".a\n  z "+c.expr+"\n", true)
+		got, err := exposed(t, "o = {a: l, b: foo(l), c: {d: l 2px}}\n.a\n  z "+c.expr+"\n", true)
 		if err != nil {
 			t.Errorf("%s: %v", c.expr, err)
 			continue
@@ -150,15 +166,43 @@ func TestExposedVariableOutsideValue(t *testing.T) {
 	}
 }
 
+// An exposed variable can hold an object. It is the object for whatever changes,
+// copies or walks through it, and a CSS call keeps the text it had when the call was
+// made.
+func TestExposedObject(t *testing.T) {
+	for _, c := range []struct{ name, src, want string }{
+		{"assigned to", "o.n = 2\nq.p.n = 3\n.a\n  z o.n q.p.n\n", "3 3"},
+		{"contains itself", "o.self = o\n.a\n  z 'x' + o\n", "'x{n: 1, self: {...}}'"},
+		{"contains itself, ==", "o.self = o\nr = {n: 1}\nr.self = r\n.a\n  z (o == r)\n", "true"},
+		{"deep merge() into one", "merge(q, {p: {m: 2}}, true)\n.a\n  z 'x' + o\n", "'x{n: 1, m: 2}'"},
+		{"deep merge() from one", "r = {p: {m: 2}}\nmerge(r, q, true)\n.a\n  z 'x' + r\n", "'x{p: {m: 2, n: 1}}'"},
+		{"clone()", "r = clone(q)\nr.p.n = 2\n.a\n  z o.n r.p.n\n", "1 2"},
+		{"clone() in a list", "r = clone(1 o)\nr[1].n = 2\n.a\n  z o.n r[1].n\n", "1 2"},
+		{"changed after a call", "c = foo(l, o)\no.n = 2\n.a\n  z 'x' + c 'x' + o\n", "'xfoo(1px,{n: 1})' 'x{n: 2}'"},
+	} {
+		src := "l = 1px\no = {n: 1}\nq = {p: o}\n" + c.src
+		for _, names := range [][]string{nil, {"l", "o", "q", "r", "c"}} {
+			got, err := styl.Compile(src, styl.Options{CustomProperties: names})
+			if i := strings.Index(got, ".a{"); i >= 0 {
+				got = got[i:]
+			}
+			if want := ".a{z:" + c.want + "}"; err != nil || got != want {
+				t.Errorf("%s, exposed %v:\ngot  %s, %v\nwant %s", c.name, names, got, err, want)
+			}
+		}
+	}
+}
+
 // A reference inside text can't be written out later, so text made of a variable
 // that is then assigned from it would make its custom property circular.
 func TestCustomPropertyFromItselfAsText(t *testing.T) {
 	for expr, want := range map[string]string{
-		"unquote(foo(l))":    "foo(1px)",
-		"s('%s 2px', l 3px)": "1px 3px 2px",
-		"foo(l) + 'x'":       "foo(1px)x",
-		"'%s' % foo(l)":      "foo(1px)",
-		"calc({foo(l)})":     "calc(foo(1px))",
+		"unquote(foo(l))":     "foo(1px)",
+		"s('%s 2px', l 3px)":  "1px 3px 2px",
+		"foo(l) + 'x'":        "foo(1px)x",
+		"'%s' % foo(l)":       "foo(1px)",
+		"calc({foo(l)})":      "calc(foo(1px))",
+		"'x' + first({a: l})": "'x{a: 1px}'",
 	} {
 		got, err := styl.Compile("l = 1px\nt = "+expr+"\nl = t\n", styl.Options{CustomProperties: []string{"l"}})
 		if want := ":root{--l:" + want + "}"; err != nil || got != want {
@@ -187,6 +231,8 @@ func TestExposedVariableRandom(t *testing.T) {
 		"operate('+', %s, %s)", "operate('==', %s, %s)", "opposite-position(%s)", "uppercase(%s)", "list-separator(%s)",
 		"('x' + %s)", "(%s + %s)", "(%s == %s)", "(%s in %s)", "(%s < %s)", "(%s || %s)", "(%s && %s)", "%s[0]", "('%%s' %% %s)",
 		"(%s ? %s : 1px)", "(!%s)",
+		"('x' + first({k: %s}))", "({k: %s} == {k: %s})", "({k: %s, n: 1} == {n: 1, k: %s})", "foo({k: %s}, %s)", "join('-', %s, {k: %s})",
+		"values({k: %s, n: %s})", "values(clone({k: %s}))", "values(merge({k: {n: %s}}, {k: {m: %s}}, true))", "({k: %s}).k",
 	}
 	var expr func(depth int) string
 	expr = func(depth int) string {

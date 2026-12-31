@@ -152,8 +152,9 @@ func equal(l, r Value, todo *objectPairs) bool {
 }
 
 // comparand reduces a value to the form Equal compares: custom-property
-// wrappers and one-item lists give their content, and a color keyword gives
-// its color.
+// wrappers and one-item lists give their content, a color keyword gives its
+// color, and a CSS call that refers to exposed variables gives the one with their
+// values.
 func comparand(v Value) Value {
 	v = Deref(v)
 	switch t := v.(type) {
@@ -162,6 +163,9 @@ func comparand(v Value) Value {
 			return comparand(t.Items[0])
 		}
 	case *Ident:
+		if t.Call != nil {
+			return t.Call.Plain()
+		}
 		if c, ok := LookupNamedColor(t.Name); ok {
 			return c
 		}

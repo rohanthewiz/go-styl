@@ -15,6 +15,13 @@ package value
 // does. That is no loss: the text of an object is not CSS, and only shows up when
 // a sheet joins one to a string.
 
+// An exposed variable prints as var(--name), which only means something in CSS. So
+// inside an object it prints its value, however deep it is in there:
+//
+//	l 2px             var(--l) 2px
+//	{a: l 2px}        {a: 1px 2px}
+//	{a: foo(l)}       {a: foo(1px)}
+
 // maxObjectText is about how many bytes the objects in one value may print. It is
 // far above what anyone would print on purpose. A Sandbox has its own, lower
 // limit for a value, with an error.
@@ -67,6 +74,17 @@ func (p *printer) write(v Value) {
 		p.write(t.R)
 	case *Hash:
 		p.object(t)
+	case *Var:
+		if len(p.open) > 0 {
+			p.write(t.Inner)
+		} else {
+			p.out = append(p.out, t.CSS(p.pretty)...)
+		}
+	case *Ident:
+		if t.Call != nil && len(p.open) > 0 {
+			t = t.Call.Plain()
+		}
+		p.out = append(p.out, t.Name...)
 	default:
 		p.out = append(p.out, v.CSS(p.pretty)...)
 	}
